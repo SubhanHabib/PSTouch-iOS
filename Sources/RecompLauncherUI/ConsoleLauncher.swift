@@ -1,0 +1,209 @@
+import SwiftUI
+import GameController
+
+public enum ConsoleGeneration: Int {
+    case ps1 = 1, ps2, ps3
+
+}
+
+public struct LauncherItem: Identifiable {
+    public let id: String
+    let title: String
+    let detail: String
+    let icon: String
+    let group: String
+    let playable: Bool
+    let action: (() -> Void)?
+
+    public init(_ id: String, _ title: String, detail: String = "", icon: String = "opticaldisc",
+                group: String = "Game", playable: Bool = false, action: (() -> Void)? = nil) {
+        self.id = id
+        self.title = title
+        self.detail = detail
+        self.icon = icon
+        self.group = group
+        self.playable = playable
+        self.action = action
+    }
+}
+
+public struct ConsoleLauncher: View {
+    let generation: ConsoleGeneration
+    let items: [LauncherItem]
+    let title: String
+    let message: String
+    let progress: Double?
+    let busy: Bool
+    let menu: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var category = "Game"
+    @State private var focused: String?
+    @State private var opening: String?
+    @State private var booting = false
+    @State private var previousInput = 0
+    @State private var pending: Task<Void, Never>?
+    private static var booted = Set<Int>()
+
+    public init(_ generation: ConsoleGeneration, title: String = "", items: [LauncherItem],
+                message: String = "", progress: Double? = nil, busy: Bool = false, menu: Bool = false) {
+        self.generation = generation
+        self.title = title
+        self.items = items
+        self.message = message
+        self.progress = progress
+        self.busy = busy
+        self.menu = menu
+    }
+
+    private var groups: [String] { items.reduce(into: []) { if !$0.contains($1.group) { $0.append($1.group) } } }
+    private var current: String { groups.contains(category) ? category : groups.first ?? "Game" }
+    private var visible: [LauncherItem] { items.filter { $0.group == current } }
+    private var selected: String? {
+        visible.contains(where: { $0.id == focused }) ? focused : visible.first(where: { $0.action != nil })?.id
+    }
+
+    public var body: some View {
+        if generation == .ps1 { nativeScreen }
+        else { WebDashboard(screen: self).background(Color.black.ignoresSafeArea()) }
+    }
+
+    private var ps1Tint: Color { Color(red: 0.10, green: 0.17, blue: 0.32) }
+
+    private var nativeScreen: some View {
+        GeometryReader { geo in
+            let wide = geo.size.width > 620
+            ZStack {
+                ConsoleBackdrop()
+                VStack(alignment: .leading, spacing: 14) {
+                    HStack {
+                        Text("PlayStation")
+                            .font(.system(size: wide ? 31 : 25, weight: .bold))
+                            .tracking(-1)
+                        Spacer()
+                        Image(systemName: menu ? "pause.circle" : "opticaldisc")
+                            .font(.title2).accessibilityHidden(true)
+                    }
+                    if !title.isEmpty { Text(title).font(.headline) }
+                    if groups.count > 1 {
+                        HStack(spacing: 10) {
+                            ForEach(groups, id: \.self) { group in
+                                Button {
+                                    category = group
+                                    focused = nil
+                                } label: {
+                                    categoryLabel(group, active: group == current)
+                                }.accessibilityAddTraits(group == current ? .isSelected : [])
+                            }
+                        }
+                    }
+                    ScrollViewReader { reader in
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: 8) {
+                                ForEach(visible) { item in
+                                    row(item).id(item.id)
+                                }
+                            }.padding(3).padding(.vertical, 5)
+                        }.onChange(of: focused) { id in if let id { reader.scrollTo(id) } }
+                    }
+                    if let progress { ProgressView(value: progress).tint(ps1Tint) }
+                    if !message.isEmpty {
+                        ScrollView { Text(message).font(.footnote).frame(maxWidth: .infinity, alignment: .leading) }
+                            .frame(maxHeight: 52)
+                    }
+                }
+                .padding(.horizontal, wide ? 55 : 23).padding(.vertical, geo.size.height < 400 ? 10 : 24)
+                .frame(maxWidth: 850)
+                .disabled(busy || opening != nil || booting)
+                .accessibilityHidden(booting || opening != nil)
+                if booting || opening != nil {
+                    VStack(spacing: 18) {
+                        Image(systemName: opening == nil ? "diamond.fill" : "opticaldisc")
+                            .font(.system(size: 44, weight: .light))
+                        Text(opening ?? "PlayStation").font(.title2)
+                    }.frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background { ConsoleBackdrop() }
+                }
+            }
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(Color.black)
+        .environment(\.colorScheme, .light)
+        .onAppear {
+            if !menu && Self.booted.insert(generation.rawValue).inserted && !reduceMotion {
+                booting = true
+                pending = Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: 650_000_000)
+                    if !Task.isCancelled { booting = false }
+                }
+            }
+        }
+        .onDisappear { pending?.cancel(); opening = nil; booting = false }
+        .onReceive(Timer.publish(every: 0.08, on: .main, in: .common).autoconnect()) { _ in
+            guard let pad = GCController.controllers().first?.extendedGamepad else { previousInput = 0; return }
+            let keys = [pad.dpad.left, pad.dpad.right, pad.dpad.up, pad.dpad.down, pad.buttonA]
+            let mask = keys.enumerated().reduce(0) { $1.element.isPressed ? $0 | (1 << $1.offset) : $0 }
+            let pressed = mask & ~previousInput
+            previousInput = mask
+            guard !busy, !booting, opening == nil else { return }
+            if pressed & 3 != 0 { stepCategory(pressed & 1 != 0 ? -1 : 1) }
+            if pressed & 12 != 0 { stepItem(pressed & 4 != 0 ? -1 : 1) }
+            if pressed & 16 != 0, let item = visible.first(where: { $0.id == selected }) { activate(item) }
+        }
+    }
+
+    private func categoryLabel(_ group: String, active: Bool) -> some View {
+        let games = group == "Game"
+        return Label(games ? "Disc Library" : group, systemImage: games ? "opticaldisc" : "memorychip")
+                .font(.headline).padding(.horizontal, 12).frame(minHeight: 44)
+                .foregroundStyle(active ? Color.white : ps1Tint)
+                .background(active ? ps1Tint : Color(white: 0.82))
+                .border(.white.opacity(0.9)).shadow(color: .black.opacity(0.55), radius: 0, x: 2, y: 2)
+
+    }
+
+    private func row(_ item: LauncherItem) -> some View {
+        let active = item.id == selected
+        return Button { activate(item) } label: {
+            HStack(spacing: 16) {
+                Image(systemName: item.icon).font(.system(size: 26, weight: .light))
+                    .frame(width: 42).foregroundStyle(Color.indigo)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(item.title).font(.system(size: 19, weight: .semibold))
+                    if !item.detail.isEmpty { Text(item.detail).font(.caption).opacity(0.82) }
+                }
+                Spacer(minLength: 4)
+            }.padding(.horizontal, 12).padding(.vertical, 9).frame(minHeight: 48)
+            .background {
+                Rectangle().fill(active ? Color(red: 0.70, green: 0.78, blue: 0.92) : Color(white: 0.77))
+                        .border(.white.opacity(0.9), width: 2).shadow(color: .black.opacity(0.6), radius: 0, x: 2, y: 2)
+            }.contentShape(Rectangle())
+        }
+        .disabled(item.action == nil)
+        .accessibilityAddTraits(active ? .isSelected : [])
+        .accessibilityLabel(item.title).accessibilityValue(item.detail)
+    }
+
+    private func activate(_ item: LauncherItem) {
+        guard !busy, !booting, opening == nil, let action = item.action else { return }
+        focused = item.id
+        guard item.playable && !reduceMotion else { action(); return }
+        opening = item.title
+        pending = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 320_000_000)
+            guard !Task.isCancelled else { return }
+            opening = nil
+            action()
+        }
+    }
+    private func stepCategory(_ delta: Int) {
+        guard let i = groups.firstIndex(of: current) else { return }
+        category = groups[(i + delta + groups.count) % groups.count]
+        focused = nil
+    }
+    private func stepItem(_ delta: Int) {
+        let rows = visible.filter { $0.action != nil }
+        guard !rows.isEmpty else { return }
+        let i = rows.firstIndex(where: { $0.id == selected }) ?? 0
+        focused = rows[(i + delta + rows.count) % rows.count].id
+    }
+}

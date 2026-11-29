@@ -11,3 +11,34 @@ if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
 else()
     target_link_libraries(RecompGamepadCore PUBLIC "-framework AppKit")
 endif()
+
+# Ninja does not derive a Swift target triple from the iOS SDK in a C++ host.
+# Pass the same SDK, architecture and minimum OS used by the native executable.
+if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
+    set(launcher_os ios)
+    if(CMAKE_OSX_SYSROOT MATCHES "[Ss]imulator")
+        set(launcher_variant "-simulator")
+    endif()
+else()
+    set(launcher_os macosx)
+endif()
+set(launcher_arch "${CMAKE_OSX_ARCHITECTURES}")
+if(NOT launcher_arch)
+    set(launcher_arch "${CMAKE_SYSTEM_PROCESSOR}")
+endif()
+set(launcher_sources
+    "${CMAKE_CURRENT_SOURCE_DIR}/Sources/RecompLauncherUI/ConsoleLauncher.swift"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Sources/RecompLauncherUI/ConsoleBackdrop.swift"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Sources/RecompLauncherUI/WebDashboard.swift"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Sources/RecompLauncherUI/NativeLauncher.swift")
+set(launcher_archive "${CMAKE_CURRENT_BINARY_DIR}/libRecompLauncherUI.a")
+add_custom_command(OUTPUT "${launcher_archive}"
+    COMMAND xcrun swiftc -swift-version 5 -O -parse-as-library -emit-library -static
+        -module-name RecompLauncherUI -sdk "${CMAKE_OSX_SYSROOT}"
+        -target "${launcher_arch}-apple-${launcher_os}${CMAKE_OSX_DEPLOYMENT_TARGET}${launcher_variant}"
+        ${launcher_sources} -o "${launcher_archive}"
+    DEPENDS ${launcher_sources} VERBATIM)
+add_custom_target(RecompLauncherArchive DEPENDS "${launcher_archive}")
+add_library(RecompLauncherUI STATIC IMPORTED GLOBAL)
+set_target_properties(RecompLauncherUI PROPERTIES IMPORTED_LOCATION "${launcher_archive}")
+add_dependencies(RecompLauncherUI RecompLauncherArchive)

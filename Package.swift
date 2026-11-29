@@ -5,10 +5,12 @@ let package = Package(
     name: "RecompGamepad",
     platforms: [.iOS(.v16), .macOS(.v13)],
     products: [
+        .library(name: "RecompLauncherUI", targets: ["RecompLauncherUI"]),
         .library(name: "RecompGamepadCore", targets: ["RecompGamepadCore"]),
         .library(name: "RecompGamepadUI", targets: ["RecompGamepadUI"]),
     ],
     targets: [
+        .target(name: "RecompLauncherUI", resources: [.copy("Resources/PS2Dashboard"), .copy("Resources/PS3Dashboard")]),
         .target(name: "RecompGamepadCore", linkerSettings: [.linkedFramework("QuartzCore")]),
         .target(name: "RecompGamepadUI", dependencies: ["RecompGamepadCore"]),
         .testTarget(name: "RecompGamepadTests", dependencies: ["RecompGamepadCore"]),
