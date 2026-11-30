@@ -52,6 +52,12 @@ The PS2 host runs the actual ps2ui BootScreen, MainMenu, SystemConfiguration and
 
 The PS3 host uses the stylesheet, category icons and wave video from [xmb-on-web](https://github.com/menonparik/xmb-on-web/tree/c0f45bd8b78b097e068b9d928e42d3e4201695a3). The local adapter (`host.js`, `host.css`) maps the XMB to installed games, imports and graphics settings. That upstream snapshot has no license file, so its files are placeholders and will be replaced before the repository is public. Both dashboards work offline and receive game metadata through WebKit.
 
+## Performance stats
+
+`PerformanceStats()` (SwiftUI) or `RGPStatsView` (UIKit, AppKit) shows small text in the top-left corner: fps, the worst frame gap, game frames, GPU time, CPU, memory, heat and a line the host sets. Touches pass through it. Store the on/off switch under `PerformanceStats.settingKey` (`RGPPerformanceStatsKey`) so every app uses the same Bool.
+
+The host reports from its render code. Call `countWhenShown(drawable)` (`RGPPerfCountWhenShown`) before presenting, `gameFrame(drawn:)` after each game frame, `gpuTime(_:)` from the command buffer's completed handler, and `setDetail(_:)` when the render size or upscaler changes. While no stats view is on screen, `countWhenShown` does nothing.
+
 ## Verification
 
 Run these commands from this directory on macOS with Xcode 27.2.
