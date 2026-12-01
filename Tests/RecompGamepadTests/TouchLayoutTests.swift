@@ -277,4 +277,32 @@ final class TouchLayoutSettingsTests: XCTestCase {
         UserDefaults.standard.set(3, forKey: RGPTouchLayoutTitleKey(title))
         XCTAssertEqual(RGPTouchLayoutForTitle(title), .playStation)
     }
+
+    /// The host only names the game; the controller follows the menus.
+    func testControllerFollowsTheSavedChoice() {
+        let pad = RGPControllerView(frame: CGRect(origin: .zero, size: phone))
+        pad.followSavedLayout(forTitle: title)
+        XCTAssertTrue(pad.followsSavedLayout)
+        XCTAssertEqual(pad.titleID, title)
+        XCTAssertEqual(pad.touchLayout, .playStation)
+        RGPTouchLayoutMenuSelect(nil)            // launcher settings: default becomes Xbox-style
+        XCTAssertEqual(pad.touchLayout, .xbox)
+        RGPTouchLayoutMenuSelect(title)          // game menu: this game's own choice
+        XCTAssertEqual(pad.touchLayout, .playStation)
+        RGPTouchLayoutMenuSelect(title)
+        XCTAssertEqual(pad.touchLayout, .racing)
+        RGPSetTouchLayoutChoice("another game", RGPTouchLayout.xbox.rawValue)
+        XCTAssertEqual(pad.touchLayout, .racing)
+        UserDefaults.standard.removeObject(forKey: RGPTouchLayoutTitleKey("another game"))
+        // Setting a layout directly stops following.
+        pad.touchLayout = .xbox
+        XCTAssertFalse(pad.followsSavedLayout)
+        RGPTouchLayoutMenuSelect(title)
+        XCTAssertEqual(pad.touchLayout, .xbox)
+    }
+
+    func testMenuRowText() {
+        XCTAssertEqual(RGPTouchLayoutMenuTitle, "Touch controls")
+        XCTAssertNotEqual(RGPTouchLayoutMenuHint(nil), RGPTouchLayoutMenuHint(title))
+    }
 }

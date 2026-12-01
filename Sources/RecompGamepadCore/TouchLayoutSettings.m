@@ -1,6 +1,9 @@
 #import "RecompGamepadCore.h"
 
 NSString *const RGPTouchLayoutKey = @"RGPTouchLayout";
+NSNotificationName const RGPTouchLayoutDidChangeNotification = @"RGPTouchLayoutDidChange";
+NSString *const RGPTouchLayoutMenuTitle = @"Touch controls";
+NSString *const RGPTouchLayoutMenuIcon = @"gamecontroller";
 static NSString *const kValues[RGPTouchLayoutCount] = {@"playstation", @"xbox", @"racing"};
 static NSString *const kNames[RGPTouchLayoutCount] = {@"PlayStation", @"Xbox-style", @"Racing"};
 
@@ -26,8 +29,13 @@ RGPTouchLayout RGPTouchLayoutDefault(void) {
     return valid(layout) ? (RGPTouchLayout)layout : RGPTouchLayoutPlayStation;
 }
 
+static void changed(void) {
+    [NSNotificationCenter.defaultCenter postNotificationName:RGPTouchLayoutDidChangeNotification object:nil];
+}
+
 void RGPSetTouchLayoutDefault(RGPTouchLayout layout) {
     [NSUserDefaults.standardUserDefaults setObject:kValues[valid(layout) ? layout : 0] forKey:RGPTouchLayoutKey];
+    changed();
 }
 
 NSInteger RGPTouchLayoutChoice(NSString *title) {
@@ -40,6 +48,7 @@ void RGPSetTouchLayoutChoice(NSString *title, NSInteger layout) {
     NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
     if (valid(layout)) [defaults setObject:kValues[layout] forKey:RGPTouchLayoutTitleKey(title)];
     else [defaults removeObjectForKey:RGPTouchLayoutTitleKey(title)];
+    changed();
 }
 
 RGPTouchLayout RGPTouchLayoutForTitle(NSString *title) {
@@ -72,4 +81,14 @@ NSString *RGPTouchLayoutDetail(NSString *title) {
     NSInteger choice = RGPTouchLayoutChoice(title);
     if (valid(choice)) return RGPTouchLayoutName((RGPTouchLayout)choice);
     return [NSString stringWithFormat:@"Default (%@)", RGPTouchLayoutName(RGPTouchLayoutDefault())];
+}
+
+NSString *RGPTouchLayoutMenuHint(NSString *title) {
+    return title.length ? @"This game only. Default follows the launcher setting."
+                        : @"The default for every game. Each game can change it from its menu.";
+}
+
+void RGPTouchLayoutMenuSelect(NSString *title) {
+    if (title.length) RGPCycleTouchLayoutChoice(title);
+    else RGPCycleTouchLayoutDefault();
 }

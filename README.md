@@ -41,17 +41,23 @@ The controller has three layouts. Players pick one from the launcher settings (t
 | Xbox-style | Left stick above the D-pad. The right stick sits below and to the left of the face buttons. Face buttons keep their PlayStation shapes. |
 | Racing | Gas and brake pedals on the right, a steering bar on the left, plus e-brake, nitro, camera, look back, gear up and down, one extra button and pause where the game has them. A small D-pad with accept and back stays for menus. |
 
-Pass the choice and the game to the controller:
+The package owns the layouts, the saved choice, the menu row and the racing maps. A host passes only the game's id and adds one menu row:
 
 ```swift
-@ObservedObject var layouts = TouchLayouts.shared
-TouchController(separatePanel: separate, layout: layouts.layout(for: gameID),
-                title: gameID, sticks: true, onInput: updateGamepad, onMenu: openMenu)
-// A menu row:
-LauncherItem("touch", "Touch controls: " + layouts.detail(for: gameID)) { layouts.cycle(title: gameID) }
+@ObservedObject var layouts = TouchLayouts.shared   // redraws the menu row after a change
+TouchController(separatePanel: separate, title: gameID, sticks: true,
+                onInput: updateGamepad, onMenu: openMenu)
+// The game's own menu:
+rows.append(.touchControls(title: gameID))
+// The launcher settings (the default for every game):
+rows.append(.touchControls(title: nil, group: "System"))
 ```
 
-UIKit hosts set `titleID` and `touchLayout` on `RGPControllerView` and call `RGPTouchLayoutForTitle`, `RGPCycleTouchLayoutChoice` and `RGPCycleTouchLayoutDefault`. The choice is saved in `UserDefaults`: `RGPTouchLayout` holds the default and `RGPTouchLayout.<title>` holds a game's own choice. Values are `playstation`, `xbox` and `racing`. A game with no choice of its own follows the default.
+The controller shows the game's saved layout and changes as soon as a menu row changes it. Pass `layout:` only to force one arrangement, as `Tools/TouchPreview` does.
+
+UIKit hosts call `followSavedLayoutForTitle:` on `RGPControllerView` and build a row from `RGPTouchLayoutMenuTitle`, `RGPTouchLayoutDetail`, `RGPTouchLayoutMenuHint` and `RGPTouchLayoutMenuIcon`. A tap calls `RGPTouchLayoutMenuSelect` with the game id, or nil for the default. Setting `touchLayout` directly stops following. Every change posts `RGPTouchLayoutDidChangeNotification`.
+
+The choice is saved in `UserDefaults`: `RGPTouchLayout` holds the default and `RGPTouchLayout.<title>` holds a game's own choice. Values are `playstation`, `xbox` and `racing`. A game with no choice of its own follows the default. In a game, the row cycles Default, then the two other layouts.
 
 `sticks: false` hides both sticks with L3 and R3. Use it for digital-only PS1 games. In those games a free touch does nothing.
 

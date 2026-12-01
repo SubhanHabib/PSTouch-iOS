@@ -496,10 +496,38 @@ static const char *const kRacingNames[RGPRacingControlCount] = {
 }
 
 - (void)setTouchLayout:(RGPTouchLayout)layout {
+    _followsSavedLayout = NO;
+    [self showLayout:layout];
+}
+
+- (void)showLayout:(RGPTouchLayout)layout {
     if (layout < 0 || layout >= RGPTouchLayoutCount) layout = RGPTouchLayoutPlayStation;
     if (_touchLayout == layout) return;
     _touchLayout = layout;
     [self relayout];
+}
+
+- (void)followSavedLayoutForTitle:(NSString *)title {
+    self.titleID = title;
+    if (!_followsSavedLayout) {
+        _followsSavedLayout = YES;
+        [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(savedLayoutChanged)
+                                                   name:RGPTouchLayoutDidChangeNotification object:nil];
+    }
+    [self showLayout:RGPTouchLayoutForTitle(title)];
+}
+
+- (void)savedLayoutChanged {
+    if (!NSThread.isMainThread) {
+        __weak RGPControllerView *weakSelf = self;
+        dispatch_async(dispatch_get_main_queue(), ^{ [weakSelf savedLayoutChanged]; });
+        return;
+    }
+    if (_followsSavedLayout) [self showLayout:RGPTouchLayoutForTitle(_titleID)];
+}
+
+- (void)dealloc {
+    [NSNotificationCenter.defaultCenter removeObserver:self name:RGPTouchLayoutDidChangeNotification object:nil];
 }
 
 - (void)setSticks:(BOOL)sticks {

@@ -90,15 +90,32 @@ FOUNDATION_EXPORT RGPTouchLayout RGPTouchLayoutForTitle(NSString *_Nullable titl
 FOUNDATION_EXPORT RGPTouchLayout RGPCycleTouchLayoutDefault(void);
 FOUNDATION_EXPORT NSInteger RGPCycleTouchLayoutChoice(NSString *title);  // Default, then the other two
 FOUNDATION_EXPORT NSString *RGPTouchLayoutDetail(NSString *_Nullable title);  // nil: the global default
+// Posted after any saved choice changes. Controllers that follow the saved
+// layout update themselves.
+FOUNDATION_EXPORT NSNotificationName const RGPTouchLayoutDidChangeNotification;
+
+// The "Touch controls" menu row, so every host shows the same thing. Pass nil
+// for the launcher settings row (the default for every game) and the game's
+// title for its in-game row (that game's own choice).
+FOUNDATION_EXPORT NSString *const RGPTouchLayoutMenuTitle;   // "Touch controls"
+FOUNDATION_EXPORT NSString *const RGPTouchLayoutMenuIcon;    // SF Symbol name
+FOUNDATION_EXPORT NSString *RGPTouchLayoutMenuHint(NSString *_Nullable title);  // one line of help
+FOUNDATION_EXPORT void RGPTouchLayoutMenuSelect(NSString *_Nullable title);     // moves to the next choice
 
 @interface RGPControllerView : RGPPadView
 @property(nonatomic,copy,nullable) RGPInputHandler onInput;
 @property(nonatomic,copy,nullable) void (^onMenu)(void);
 @property(nonatomic) BOOL menuOnly;
 @property(nonatomic) BOOL separatePanel;
+// Setting touchLayout yourself turns off followSavedLayoutForTitle:.
 @property(nonatomic) RGPTouchLayout touchLayout; // default PlayStation
 @property(nonatomic) BOOL sticks;                // default YES; NO hides both sticks, L3 and R3
 @property(nonatomic,copy,nullable) NSString *titleID;  // picks the racing map
+@property(nonatomic,readonly) BOOL followsSavedLayout;
+// Show the player's saved layout for this game (module id or serial; nil for
+// the global default) and keep showing it when the choice changes in a menu.
+// Also sets titleID. This is all a host needs to do for the layouts.
+- (void)followSavedLayoutForTitle:(nullable NSString *)title;
 #if TARGET_OS_IOS
 @property(nonatomic,copy) NSDictionary<NSString *, NSString *> *buttonLabels;
 #endif

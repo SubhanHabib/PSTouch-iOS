@@ -12,7 +12,7 @@ let package = Package(
     targets: [
         .target(name: "RecompLauncherUI", resources: [.copy("Resources/PS2Dashboard"), .copy("Resources/PS3Dashboard")]),
         .target(name: "RecompGamepadCore", linkerSettings: [.linkedFramework("QuartzCore"), .linkedFramework("Metal")]),
-        .target(name: "RecompGamepadUI", dependencies: ["RecompGamepadCore"]),
+        .target(name: "RecompGamepadUI", dependencies: ["RecompGamepadCore", "RecompLauncherUI"]),
         .testTarget(name: "RecompGamepadTests", dependencies: ["RecompGamepadCore"]),
         .testTarget(name: "RecompGamepadContactTests", dependencies: ["RecompGamepadCore"]),
     ]
