@@ -2,6 +2,7 @@ cmake_minimum_required(VERSION 3.25)
 project(RecompGamepad LANGUAGES OBJC)
 add_library(RecompGamepadCore STATIC
     Sources/RecompGamepadCore/ControllerView.m
+    Sources/RecompGamepadCore/GameSettings.m
     Sources/RecompGamepadCore/GameLayout.m
     Sources/RecompGamepadCore/PerformanceStats.m
     Sources/RecompGamepadCore/RacingControls.m

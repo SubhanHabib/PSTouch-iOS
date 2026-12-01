@@ -32,7 +32,15 @@ struct WebDashboard: DashboardRepresentable {
                 publish()
                 return
             }
-            guard !screen.busy, let id = message.body as? String,
+            guard !screen.busy else { return }
+            // A setting picked from a list: {id, choose: index}.
+            if let pick = message.body as? [String: Any], let id = pick["id"] as? String,
+               let index = (pick["choose"] as? NSNumber)?.intValue,
+               let item = screen.items.first(where: { $0.id == id }) {
+                item.choose?(index)
+                return
+            }
+            guard let id = message.body as? String,
                   let item = screen.items.first(where: { $0.id == id }) else { return }
             item.action?()
         }
@@ -105,8 +113,14 @@ struct WebDashboard: DashboardRepresentable {
         let c = context.coordinator
         c.screen = screen
         let items: [[String:Any]] = screen.items.map {
-            ["id":$0.id, "title":$0.title, "detail":$0.detail, "group":$0.group,
-             "playable":$0.playable, "enabled":$0.action != nil]
+            var row: [String:Any] = ["id":$0.id, "title":$0.title, "detail":$0.detail, "group":$0.group,
+                                     "playable":$0.playable, "enabled":$0.action != nil]
+            if !$0.choices.isEmpty {
+                row["values"] = $0.choices
+                row["value"] = $0.chosen
+                row["choosable"] = $0.choose != nil
+            }
+            return row
         }
         let model: NSDictionary = [
             "items":items, "title":screen.title, "menu":screen.menu, "message":screen.message,

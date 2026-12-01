@@ -14,9 +14,22 @@ public struct LauncherItem: Identifiable {
     let group: String
     let playable: Bool
     let action: (() -> Void)?
+    // A setting row: the labels a list can offer, the one in use, and the pick.
+    // A tap still runs `action` (the next value); dashboards with a list use `choose`.
+    let choices: [String]
+    let chosen: Int
+    let choose: ((Int) -> Void)?
 
     public init(_ id: String, _ title: String, detail: String = "", icon: String = "opticaldisc",
                 group: String = "Game", playable: Bool = false, action: (() -> Void)? = nil) {
+        self.init(id, title, detail: detail, icon: icon, group: group, playable: playable,
+                  choices: [], chosen: -1, choose: nil, action: action)
+    }
+
+    /// A setting row. `action` moves to the next choice; `choose` picks one by index.
+    public init(_ id: String, _ title: String, detail: String = "", icon: String = "slider.horizontal.3",
+                group: String, playable: Bool = false, choices: [String], chosen: Int,
+                choose: ((Int) -> Void)?, action: (() -> Void)?) {
         self.id = id
         self.title = title
         self.detail = detail
@@ -24,6 +37,19 @@ public struct LauncherItem: Identifiable {
         self.group = group
         self.playable = playable
         self.action = action
+        self.choices = choices
+        self.chosen = chosen
+        self.choose = choose
+    }
+
+    /// The pause menu's first row, the same in every app.
+    public static func returnToGame(_ action: @escaping () -> Void) -> LauncherItem {
+        LauncherItem("resume", "Return to game", icon: "play.fill", action: action)
+    }
+
+    /// Leaves the game for the library. Put it last: the overlays keep the host's order.
+    public static func quitGame(detail: String = "Back to the library", _ action: @escaping () -> Void) -> LauncherItem {
+        LauncherItem("quit", "Quit game", detail: detail, icon: "xmark.circle", action: action)
     }
 }
 
@@ -153,7 +179,9 @@ public struct ConsoleLauncher: View {
 
     private func categoryLabel(_ group: String, active: Bool) -> some View {
         let games = group == "Game"
-        return Label(games ? "Disc Library" : group, systemImage: games ? "opticaldisc" : "memorychip")
+        let icon = games ? (menu ? "pause.circle" : "opticaldisc")
+            : ["Graphics": "display", "Controls": "gamecontroller"][group] ?? "memorychip"
+        return Label(games && !menu ? "Disc Library" : group, systemImage: icon)
                 .font(.headline).padding(.horizontal, 12).frame(minHeight: 44)
                 .foregroundStyle(active ? Color.white : ps1Tint)
                 .background(active ? ps1Tint : Color(white: 0.82))

@@ -106,6 +106,32 @@ The PS2 host runs the actual ps2ui BootScreen, MainMenu, SystemConfiguration and
 
 The PS3 host uses the stylesheet, category icons and wave video from [xmb-on-web](https://github.com/menonparik/xmb-on-web/tree/c0f45bd8b78b097e068b9d928e42d3e4201695a3). The local adapter (`host.js`, `host.css`) maps the XMB to installed games, imports and graphics settings. That upstream snapshot has no license file, so its files are placeholders and will be replaced before the repository is public. Both dashboards work offline and receive game metadata through WebKit.
 
+## Game settings menu
+
+Declare each setting once with `GameSettings.shared` (`RGPGameSettings` in Objective-C). The same rows then appear in the launcher before a game and in the pause menu during one. Touch controls and performance stats are built in, so every app gets them with no extra code.
+
+```swift
+let scale = GameSetting(key: "renderScale", title: "Render resolution",
+                        values: [1, 2, 3], labels: ["1×", "2×", "3×"], defaultValue: 2)
+scale.didChange = { value, _ in renderer.scale = value as? Int ?? 2 }   // apply it now
+GameSettings.shared.add(scale)
+
+rows += LauncherItem.settings(title: nil, inGame: false)                  // launcher
+ConsoleLauncher(.ps1, title: game.title, items:                            // pause menu
+    [.returnToGame { menu = false }]
+    + LauncherItem.settings(title: game.id, inGame: true)
+    + [.quitGame { menu = false; library.stop() }], menu: true)
+```
+
+- Each value is saved in `UserDefaults` under the setting's key, so `@AppStorage` and existing readers keep working.
+- `perGame = true` lets each game keep its own choice under `key.<game id>`. In a game the list starts with "Default (…)", which follows the launcher's choice.
+- `group` sets the tab (default "Graphics"). Host settings come first, then the built-in ones.
+- `visible`, `note` and `didChange` are optional blocks. `inLauncher` and `inGame` hide a row in one place.
+- Every change posts `RGPGameSettingsDidChangeNotification` with the key, and the game id for a per-game choice.
+- Observe `SettingsMenu.shared` in the view that builds the rows so they redraw after a change.
+
+A tap moves to the next choice. The PS2 dashboard also offers the full list and sends the picked index. UIKit hosts can send `rowsForTitle:inGame:` rows to `RGPCreateLauncher` and pass each returned action to `handleAction:title:inGame:`.
+
 ## Performance stats
 
 `PerformanceStats()` (SwiftUI) or `RGPStatsView` (UIKit, AppKit) shows small text in the top-left corner: fps, the worst frame gap, game frames, GPU time, CPU, memory, heat and a line the host sets. Touches pass through it. Store the on/off switch under `PerformanceStats.settingKey` (`RGPPerformanceStatsKey`) so every app uses the same Bool.

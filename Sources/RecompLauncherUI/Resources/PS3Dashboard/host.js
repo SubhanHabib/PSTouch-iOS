@@ -8,7 +8,16 @@ const strip = document.querySelector('.xmb-main');
 const list = document.querySelector('.xmb-contents');
 const launch = document.getElementById('launch');
 const video = document.getElementById('vid');
-let category = 5, index = 0, model, rows = [], opening = false, booted = false;
+let category = 5, index = 0, model, rows = [], opening = false, booted = false, menuMode;
+// In a game's menu each group of rows is one category: Game (return, quit),
+// then the host's settings groups (Graphics, Controls, ...) in the order sent.
+const menuStyle = { Game: ['games', 'games'], Graphics: ['settings', 'display'] };
+function menuCategories() {
+    const groups = [];
+    model.items.forEach(item => { const g = item.group || 'Game'; if (!groups.includes(g)) groups.push(g); });
+    return groups.map(g => [g, ...(menuStyle[g] || ['settings', 'settings'])]);
+}
+function shownCategories() { return model.menu ? menuCategories() : categories; }
 function image(name) {
     const el = document.createElement('img');
     el.src = 'images/' + name + '.png'; el.alt = '';
@@ -16,7 +25,7 @@ function image(name) {
 }
 function label(tag, text) { const node = document.createElement(tag); node.textContent = text; return node; }
 function selectCategory(i) {
-    category = Math.min(categories.length-1, Math.max(0,i)); index=0; draw();
+    category = Math.min(shownCategories().length-1, Math.max(0,i)); index=0; draw();
 }
 function activate(item) {
     if (!item || !item.enabled || model.busy || opening) return;
@@ -27,21 +36,23 @@ function activate(item) {
     } else send();
 }
 function draw() {
-    const name = categories[category][0];
-
-    const entries = model.menu ? [categories[5]] : categories;
-
+    const entries = shownCategories();
+    if (menuMode !== model.menu) { menuMode = model.menu; category = model.menu ? 0 : 5; index = 0; }
+    category = Math.min(category, entries.length - 1);
+    const name = entries[category][0];
     entries.forEach(([title,cls,icon],i) => {
         const button = strip.children[i] || document.createElement('button');
         button.replaceChildren();
-        button.style.setProperty('--offset', model.menu ? 0 : i - category);
-        button.className = 'xmb-title ' + cls + (model.menu || i === category ? ' active' : '');
-        button.setAttribute('aria-label',title); button.setAttribute('aria-pressed',String(model.menu || i === category));
+        button.style.setProperty('--offset', i - category);
+        button.className = 'xmb-title ' + cls + (i === category ? ' active' : '');
+        button.setAttribute('aria-label',title); button.setAttribute('aria-pressed',String(i === category));
         button.append(image(icon)); const text = label('p',title); text.className = 'titletext'; button.append(text);
-        button.onclick = () => { if (!model.menu) selectCategory(i); };
+        button.onclick = () => selectCategory(i);
         if (!button.parentElement) strip.append(button);
     });
-    if (model.menu || name === 'Games') rows = model.items.filter(s => s.group === 'Game');
+    while (strip.children.length > entries.length) strip.lastElementChild.remove();
+    if (model.menu) rows = model.items.filter(s => (s.group || 'Game') === name);
+    else if (name === 'Games') rows = model.items.filter(s => s.group === 'Game');
     else if (name === 'Settings') rows = model.items.filter(s => s.group !== 'Game');
     else if (name === 'Home') rows = [{title:'NFS PS3 Recomps',detail:model.version+' ('+model.build+')'}];
     else rows = [{title:'No '+name.toLowerCase()+' in this library'}];
@@ -52,7 +63,7 @@ function draw() {
         button.className = 'submenu' + (i === index ? ' selected' : '');
         button.setAttribute('aria-label',item.title);
         button.setAttribute('aria-disabled',String(!item.enabled || model.busy));
-        const icon = name === 'Settings' ? 'display' : categories[category][2];
+        const icon = name === 'Settings' ? 'display' : entries[category][2];
         button.append(image(icon)); const text = document.createElement('div');
         text.append(label('p',item.title));
         if (item.detail) text.append(label('small',item.detail));
@@ -69,11 +80,12 @@ function draw() {
 }
 function move(key) {
     if (!model || model.busy || opening) return;
-    if (!model.menu && key === 'ArrowRight') selectCategory(category+1);
-    else if (!model.menu && key === 'ArrowLeft') selectCategory(category-1);
+    if (key === 'ArrowRight') selectCategory(category+1);
+    else if (key === 'ArrowLeft') selectCategory(category-1);
     else if (key === 'ArrowDown' || key === 'ArrowUp') { index += key === 'ArrowDown' ? 1 : -1; draw(); }
     else if (key === 'Enter') activate(rows[index]);
-    else if (key === 'Escape' && model.menu) activate(rows[0]);
+    else if (key === 'Escape' && model.menu)
+        activate(model.items.find(s => s.id === 'resume') || model.items.find(s => (s.group || 'Game') === 'Game'));
 }
 window.addEventListener('keydown', e => {
     if (['ArrowRight','ArrowLeft','ArrowDown','ArrowUp','Enter','Escape'].includes(e.key)) {e.preventDefault(); move(e.key);}
@@ -82,7 +94,7 @@ let touchStart;
 strip.addEventListener('touchstart', event => { touchStart = event.touches[0].clientX; }, {passive:true});
 strip.addEventListener('touchend', event => {
     const delta = event.changedTouches[0].clientX - touchStart;
-    if (!model.menu && Math.abs(delta) > 36) { event.preventDefault(); selectCategory(category + (delta < 0 ? 1 : -1)); }
+    if (Math.abs(delta) > 36) { event.preventDefault(); selectCategory(category + (delta < 0 ? 1 : -1)); }
 }, {passive:false});
 window.launcherPad = move;
 window.launcherUpdate = next => {

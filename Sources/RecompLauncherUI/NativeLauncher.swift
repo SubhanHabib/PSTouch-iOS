@@ -11,10 +11,20 @@ private typealias NativeHost = NSHostingController<ConsoleLauncher>
 // The Objective-C++ port uses the same SwiftUI view via this small C ABI.
 @MainActor
 private func screen(_ model: NSDictionary, _ respond: @escaping (String) -> Void) -> ConsoleLauncher {
-    let rows = (model["items"] as? [[String: String]] ?? []).compactMap { row -> LauncherItem? in
-        guard let id = row["id"], let title = row["title"] else { return nil }
-        return LauncherItem(id, title, detail: row["detail"] ?? "", icon: row["icon"] ?? "opticaldisc",
-                            group: row["group"] ?? "Game", playable: row["play"] == "1") { respond(id) }
+    // Rows may carry a choice list (GameSettings rows): values, value. A pick
+    // comes back as "id=index", which -[RGPGameSettings handleAction:...] reads.
+    let rows = (model["items"] as? [[String: Any]] ?? []).compactMap { row -> LauncherItem? in
+        guard let id = row["id"] as? String, let title = row["title"] as? String else { return nil }
+        let detail = row["detail"] as? String ?? "", group = row["group"] as? String ?? "Game"
+        let play = (row["play"] as? String) == "1" || (row["play"] as? Bool) == true
+        if let values = row["values"] as? [String], !values.isEmpty {
+            return LauncherItem(id, title, detail: detail, icon: row["icon"] as? String ?? "slider.horizontal.3",
+                                group: group, playable: play, choices: values,
+                                chosen: (row["value"] as? NSNumber)?.intValue ?? -1,
+                                choose: { respond("\(id)=\($0)") }) { respond(id) }
+        }
+        return LauncherItem(id, title, detail: detail, icon: row["icon"] as? String ?? "opticaldisc",
+                            group: group, playable: play) { respond(id) }
     }
     return ConsoleLauncher(.ps3, title: model["title"] as? String ?? "", items: rows,
                            message: model["message"] as? String ?? "", progress: model["progress"] as? Double,

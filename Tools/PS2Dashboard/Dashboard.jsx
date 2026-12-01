@@ -19,7 +19,10 @@ function Dashboard({ model }) {
     const [index, setIndex] = useState(0);
     const [opening, setOpening] = useState(null);
     const settings = model.items.filter(item => item.group !== 'Game');
-    const rows = model.items.filter(item => item.group === 'Game');
+    // The game menu shows every row the host sends (return, settings, quit) in its order.
+    const rows = model.menu ? model.items : model.items.filter(item => item.group === 'Game');
+    const valueOf = item => item.values?.[item.value];
+    const tileLabel = item => valueOf(item) ? item.title + ': ' + valueOf(item) : item.title;
     const selected = Math.min(index, Math.max(0, rows.length - 1));
     function go(next) { setPage(next); setIndex(0); }
     function send(id) { window.webkit.messageHandlers.launcher.postMessage(id); }
@@ -52,11 +55,21 @@ function Dashboard({ model }) {
     if (page === 'version') return <VersionInformation autoFocus onExit={home}
         rows={[{ label:'Console', value:'PlayStation 2' }, { label:'Launcher', value:model.version }, { label:'Build', value:model.build }]} />;
     if (page === 'config') {
-        const options = settings.length ? settings.map(item => ({
+        // Settings rows with a list (GameSettings) offer their real values; others cycle.
+        const options = settings.length ? settings.map(item => item.values?.length ? ({
+            id:item.id, label:item.title, value:valueOf(item) ?? item.detail, values:item.values
+        }) : ({
             id:item.id, label:item.title, value:item.detail, values:['On','Off']
         })) : [{id:'clock', label:'Clock Adjustment'}];
-        return <SystemConfiguration autoFocus options={options} onExit={home}
-            onChange={(id,value) => { const item = settings.find(s => s.id === id); if (item?.enabled && item.detail !== value) send(id); }} />;
+        return <SystemConfiguration key={settings.map(item => item.id).join()} autoFocus options={options} onExit={home}
+            onChange={(id,value) => {
+                const item = settings.find(s => s.id === id);
+                if (!item?.enabled) return;
+                if (item.values?.length && item.choosable) {
+                    const index = item.values.indexOf(value);
+                    if (index >= 0 && index !== item.value) window.webkit.messageHandlers.launcher.postMessage({id, choose:index});
+                } else if (item.detail !== value) send(id);
+            }} />;
     }
     const overlay = page === 'overlay';
     return <Screen ground={overlay ? 'nebula' : 'fog'} label={overlay ? model.title : 'Browser'} autoFocus focusable
@@ -72,7 +85,7 @@ function Dashboard({ model }) {
         }}>
         <div className="recomp-heading">{overlay ? model.title : 'Browser'}</div>
         <div className="recomp-grid">
-            {rows.map((item,i) => <IconTile key={item.id} label={item.title} selected={selected === i}
+            {rows.map((item,i) => <IconTile key={item.id} label={tileLabel(item)} selected={selected === i}
                 showLabel icon={item.playable || item.id === 'image' ? <Disc size="calc(var(--u) * 72)" spin={selected === i} /> : <Cube size="calc(var(--u) * 40)" />}
                 onHover={() => setIndex(i)} onSelect={() => { setIndex(i); activate(item); }} />)}
         </div>

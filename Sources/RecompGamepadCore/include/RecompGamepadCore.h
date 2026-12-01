@@ -145,5 +145,81 @@ FOUNDATION_EXPORT NSString *RGPPerfTake(double seconds);
 // top-left position, or pin its top and leading edges with Auto Layout.
 @interface RGPStatsView : RGPPadView
 @end
+
+// Game settings: one list the host declares once. The package shows it in the
+// launcher's settings (before a game) and in the game's pause menu (during a
+// game), so every setting can be changed in both places. Values are saved in
+// UserDefaults under the setting's key, as the property-list object given in
+// `values` (NSString or NSNumber), so existing @AppStorage keys keep working.
+//
+// Two settings are built in: "Touch controls" (Controls group, iOS only, saved
+// per game) and "Performance stats" (Graphics group). Remove either with
+// removeSettingForKey: (RGPTouchLayoutKey, RGPPerformanceStatsKey).
+//
+// Title: nil for the launcher, the game's id (module id or serial) in its
+// pause menu. A perGame setting is saved for that game only when changed in
+// its menu; a game with no choice of its own follows the launcher value.
+NS_SWIFT_NAME(GameSetting)
+@interface RGPGameSetting : NSObject
+- (instancetype)initWithKey:(NSString *)key title:(NSString *)title values:(NSArray *)values
+                     labels:(NSArray<NSString *> *)labels defaultValue:(id)defaultValue NS_DESIGNATED_INITIALIZER;
+- (instancetype)init NS_UNAVAILABLE;
+@property(nonatomic, readonly, copy) NSString *key;       // UserDefaults key, also the menu row id
+@property(nonatomic, copy) NSString *title;               // "Render resolution"
+@property(nonatomic, copy) NSArray *values;               // what is saved: NSString or NSNumber
+@property(nonatomic, copy) NSArray<NSString *> *labels;   // what is shown, one for each value
+@property(nonatomic, strong) id defaultValue;             // used while nothing is saved
+@property(nonatomic, copy) NSString *icon;                // SF Symbol, default "slider.horizontal.3"
+@property(nonatomic, copy) NSString *group;               // menu group, default "Graphics"
+@property(nonatomic) BOOL perGame;                        // in a game, saved for that game only
+@property(nonatomic) BOOL inLauncher;                     // default YES
+@property(nonatomic) BOOL inGame;                         // default YES
+// Optional. Return NO to hide the row, e.g. a choice this device cannot make.
+@property(nonatomic, copy, nullable) BOOL (^visible)(NSString *_Nullable title);
+// Optional. Extra text after the value, e.g. "after the app restarts".
+@property(nonatomic, copy, nullable) NSString *_Nullable (^note)(id value, NSString *_Nullable title);
+// Optional. Runs after the value changes, on the main thread. Apply it to the
+// running game here, or observe RGPGameSettingsDidChangeNotification.
+@property(nonatomic, copy, nullable) void (^didChange)(id value, NSString *_Nullable title);
+@end
+
+// Posted after a value changes. userInfo: RGPGameSettingKeyInfo (the key) and,
+// for a game's own choice, RGPGameSettingTitleInfo.
+FOUNDATION_EXPORT NSNotificationName const RGPGameSettingsDidChangeNotification;
+FOUNDATION_EXPORT NSString *const RGPGameSettingKeyInfo;
+FOUNDATION_EXPORT NSString *const RGPGameSettingTitleInfo;
+
+NS_SWIFT_NAME(GameSettings)
+@interface RGPGameSettings : NSObject
+@property(class, nonatomic, readonly) RGPGameSettings *shared;
+- (instancetype)init NS_UNAVAILABLE;
+// Adds a setting, or replaces the one with the same key in its place. The
+// menu shows groups in the order their first setting was added (the built-in
+// rows come last in their group).
+- (void)addSetting:(RGPGameSetting *)setting NS_SWIFT_NAME(add(_:));
+- (void)removeSettingForKey:(NSString *)key;
+@property(nonatomic, readonly) NSArray<RGPGameSetting *> *settings;
+- (nullable RGPGameSetting *)settingForKey:(NSString *)key;
+
+// The value a game uses: its own choice (perGame), else the saved value, else the default.
+- (id)valueForKey:(NSString *)key title:(nullable NSString *)title;
+// With a title and a perGame setting: that game's choice (nil clears it).
+// Otherwise the saved value for every game (nil goes back to the default).
+- (void)setValue:(nullable id)value forKey:(NSString *)key title:(nullable NSString *)title;
+// "2×"; in a game, "Default (2×)" while it follows the launcher value.
+- (NSString *)labelForKey:(NSString *)key title:(nullable NSString *)title;
+
+// Menu rows, in group order. Each row: id, title, detail (value and note),
+// icon, group, values (labels for a choice list), value (index into values),
+// perGame (NSNumber). In a game a perGame row's values start with "Default (...)".
+- (NSArray<NSDictionary<NSString *, id> *> *)rowsForTitle:(nullable NSString *)title inGame:(BOOL)inGame;
+// A tap on a row: the next value. In a game, a perGame row goes Default, then
+// each value that differs from the default. NO if the id is not a setting.
+- (BOOL)selectNextForRow:(NSString *)rowID title:(nullable NSString *)title inGame:(BOOL)inGame;
+// A value picked from the row's list (an index into its "values").
+- (BOOL)chooseIndex:(NSInteger)index forRow:(NSString *)rowID title:(nullable NSString *)title inGame:(BOOL)inGame;
+// The action string RGPCreateLauncher hands back: "id" (next value) or "id=index".
+- (BOOL)handleAction:(NSString *)action title:(nullable NSString *)title inGame:(BOOL)inGame;
+@end
 NS_ASSUME_NONNULL_END
 #undef RGPPadView
