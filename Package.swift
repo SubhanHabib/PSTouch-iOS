@@ -14,5 +14,6 @@ let package = Package(
         .target(name: "RecompGamepadCore", linkerSettings: [.linkedFramework("QuartzCore"), .linkedFramework("Metal")]),
         .target(name: "RecompGamepadUI", dependencies: ["RecompGamepadCore"]),
         .testTarget(name: "RecompGamepadTests", dependencies: ["RecompGamepadCore"]),
+        .testTarget(name: "RecompGamepadContactTests", dependencies: ["RecompGamepadCore"]),
     ]
 )

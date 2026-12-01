@@ -31,6 +31,54 @@ GameControllerSurface {
 
 The host supplies the game view, its aspect ratio and the menu action. Touch callbacks provide a 16-bit libretro button mask and four signed axes in left-X, left-Y, right-X, right-Y order. Up is negative. PS1 consumes this directly. PS2 and PS3 call `RGPPlayStationButtons` and `RGPPlayStationAxis` for their digital masks and unsigned axes centered at 128. The optional `labels` dictionary lets a game name controls for VoiceOver.
 
+## Touch layouts
+
+The controller has three layouts. Players pick one from the launcher settings (the default for every game) or from a game's own menu (just that game).
+
+| Layout | Arrangement |
+| --- | --- |
+| PlayStation (default) | D-pad above the left stick, face buttons with the right stick beside them. This is the original look. |
+| Xbox-style | Left stick above the D-pad. The right stick sits below and to the left of the face buttons. Face buttons keep their PlayStation shapes. |
+| Racing | Gas and brake pedals on the right, a steering bar on the left, plus e-brake, nitro, camera, look back, gear up and down, one extra button and pause where the game has them. A small D-pad with accept and back stays for menus. |
+
+Pass the choice and the game to the controller:
+
+```swift
+@ObservedObject var layouts = TouchLayouts.shared
+TouchController(separatePanel: separate, layout: layouts.layout(for: gameID),
+                title: gameID, sticks: true, onInput: updateGamepad, onMenu: openMenu)
+// A menu row:
+LauncherItem("touch", "Touch controls: " + layouts.detail(for: gameID)) { layouts.cycle(title: gameID) }
+```
+
+UIKit hosts set `titleID` and `touchLayout` on `RGPControllerView` and call `RGPTouchLayoutForTitle`, `RGPCycleTouchLayoutChoice` and `RGPCycleTouchLayoutDefault`. The choice is saved in `UserDefaults`: `RGPTouchLayout` holds the default and `RGPTouchLayout.<title>` holds a game's own choice. Values are `playstation`, `xbox` and `racing`. A game with no choice of its own follows the default.
+
+`sticks: false` hides both sticks with L3 and R3. Use it for digital-only PS1 games. In those games a free touch does nothing.
+
+### Racing buttons for each game
+
+Each game has one row in `Sources/RecompGamepadCore/RacingControls.m`. A row lists the PlayStation button for gas, brake, e-brake, nitro, camera, look back, gear up, gear down, an extra button, pause, and menu accept and back. To change a control, edit its column. A 0 leaves that control off the screen. A row matches a PS1 module id or a PS2/PS3 serial, ignoring case and punctuation. Games without a row get Cross for gas, Square for brake and D-pad steering.
+
+Gas is not the same button everywhere. The PS1 and PS2 games use Cross for gas and Square for brake. The PS3 games use R2 and L2.
+
+The rows come from each game's default controls:
+
+| Game | Source | Confidence |
+| --- | --- | --- |
+| High Stakes (PS1) | Game manual, gamesdatabase.org; GameFAQs FAQ 4957 for gears | High |
+| Hot Pursuit 2 (PS2) | Game manual, archive.org | High |
+| Underground, Underground 2, Most Wanted (PS2) | Game manuals, gamesdatabase.org | High |
+| Most Wanted 2012 (PS3) | EA's PS3 manual | High |
+| Hot Pursuit 2010 (PS3) | GameFAQs FAQ 61457, StrategyWiki | High |
+| Rivals (PS3) | gamepressure.com guide | Medium-high |
+| Shift (PS3) | GameFAQs FAQ 57961 | Medium-high |
+| ProStreet (PS3) | GameFAQs FAQ 51267 | Medium |
+| Carbon, Undercover (PS3) | Only R2 gas is confirmed | Low: gas, brake and pause only |
+
+### Previewing the layouts
+
+`Tools/TouchPreview` is a small iOS app that shows the controller over a placeholder. It runs no game. Generate the project with `xcodegen generate --spec Tools/TouchPreview/project.yml`, then build the `TouchPreview` scheme for a simulator. Environment variables pick what it shows: `TOUCH_LAYOUT` (`playstation`, `xbox`, `racing`), `TOUCH_TITLE` (a module id or serial), `TOUCH_STICKS=0` and `TOUCH_PORTRAIT=1`. With `simctl launch`, prefix each with `SIMCTL_CHILD_`. The Menu button cycles the layout.
+
 ## UIKit and CMake hosts
 
 Use `add_subdirectory("../RecompGamepad" RecompGamepad)`, link `RecompGamepadCore`, and import `RecompGamepadCore.h`. In the enclosing view's layout pass, `RGPLayoutForView` supplies the game frame, controller frame and separate-panel flag. Place an `RGPControllerView` in the controller frame and set `separatePanel` from the flag. The PS3 launcher uses this path with its existing Metal surface.
@@ -66,7 +114,8 @@ Run these commands from this directory on macOS with Xcode 27.2.
 swift test
 xcrun clang -fobjc-arc -framework AppKit -framework QuartzCore \
     -I Sources/RecompGamepadCore/include Tests/ControllerContacts.m \
-    Sources/RecompGamepadCore/ControllerView.m -o /tmp/recomp-gamepad-contacts
+    Sources/RecompGamepadCore/ControllerView.m Sources/RecompGamepadCore/RacingControls.m \
+    Sources/RecompGamepadCore/TouchLayoutSettings.m -o /tmp/recomp-gamepad-contacts
 /tmp/recomp-gamepad-contacts
 ```
 

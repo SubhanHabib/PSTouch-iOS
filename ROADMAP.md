@@ -21,7 +21,7 @@ The goal is one package that any iPhone, iPad or Mac game port can use to get co
 At the moment the overlay only offers **Return to game**. It should also offer:
 
 - Display: render scale or resolution, upscaler, aspect and other picture options the game supports.
-- Controls: layout, button mapping, stick dead zone, and touch control size and opacity.
+- Controls: button mapping, stick dead zone, and touch control size and opacity. The touch layout choice (PlayStation, Xbox-style, Racing) is done.
 - Game-specific items that the host app supplies, such as a frame-rate mode, memory card or save options.
 - Return to game and Quit to library.
 

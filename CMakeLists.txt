@@ -3,7 +3,9 @@ project(RecompGamepad LANGUAGES OBJC)
 add_library(RecompGamepadCore STATIC
     Sources/RecompGamepadCore/ControllerView.m
     Sources/RecompGamepadCore/GameLayout.m
-    Sources/RecompGamepadCore/PerformanceStats.m)
+    Sources/RecompGamepadCore/PerformanceStats.m
+    Sources/RecompGamepadCore/RacingControls.m
+    Sources/RecompGamepadCore/TouchLayoutSettings.m)
 target_include_directories(RecompGamepadCore PUBLIC Sources/RecompGamepadCore/include)
 target_compile_options(RecompGamepadCore PRIVATE -fobjc-arc)
 target_link_libraries(RecompGamepadCore PUBLIC "-framework QuartzCore" "-framework Metal")
