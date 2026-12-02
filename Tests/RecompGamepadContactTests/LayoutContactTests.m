@@ -1,4 +1,5 @@
 @import XCTest;
+@import QuartzCore;
 #import "RecompGamepadCore.h"
 
 // Drive the same per-contact entry points used by UIKit and AppKit.
@@ -222,6 +223,82 @@ static CGPoint mid(CGRect r) { return CGPointMake(CGRectGetMidX(r), CGRectGetMid
     XCTAssertEqual(_buttons, 0);
     [self press:@"Cross" contact:2];
     XCTAssertEqual(_buttons, RGPButtonCross);
+}
+
+static int bitOf(uint16_t mask) { return __builtin_ctz(mask); }
+
+- (void)testPedalsPressHarderHigherUp {
+    [self setUpPad:RGPTouchLayoutRacing size:CGSizeMake(874, 402) title:@"BLES00175"];
+    const RGPRacingMap *map = RGPRacingMapForTitle(@"BLES00175");
+    const int gas = bitOf(RGPRacingButton(map, RGPRacingControlGas));
+    const int brake = bitOf(RGPRacingButton(map, RGPRacingControlBrake));
+    uint8_t *seen = calloc(16, 1);
+    _pad.onPressure = ^(const uint8_t *p) { memcpy(seen, p, 16); };
+    const CGRect r = [_pad frameOfControl:@"Gas"];
+    // A light touch at the bottom edge still presses the button.
+    [_pad beginContact:@1 at:CGPointMake(CGRectGetMidX(r), CGRectGetMaxY(r) - 1)];
+    [_pad publish];
+    XCTAssertEqual(_buttons, RGPRacingButton(map, RGPRacingControlGas));
+    XCTAssertGreaterThan(seen[gas], 0);
+    XCTAssertLessThan(seen[gas], 40);
+    // Sliding up presses harder; the top is full.
+    [_pad moveContact:@1 to:mid(r)];
+    [_pad publish];
+    XCTAssertGreaterThan(seen[gas], 140);
+    XCTAssertLessThan(seen[gas], 180);
+    [_pad moveContact:@1 to:CGPointMake(CGRectGetMidX(r), CGRectGetMinY(r) + 1)];
+    [_pad publish];
+    XCTAssertEqual(seen[gas], 255);
+    // Sliding onto the brake: the brake follows the finger, the gas is released.
+    const CGRect b = [_pad frameOfControl:@"Brake"];
+    [_pad moveContact:@1 to:CGPointMake(CGRectGetMidX(b), CGRectGetMaxY(b) - 0.25 * b.size.height)];
+    [_pad publish];
+    XCTAssertEqual(seen[gas], 0);
+    XCTAssertGreaterThan(seen[brake], 60);
+    XCTAssertLessThan(seen[brake], 130);
+    [_pad endContact:@1];
+    [_pad publish];
+    XCTAssertEqual(seen[brake], 0);
+    // Other buttons are full presses.
+    [self press:@"Menu" contact:2];
+    uint8_t ps[16];
+    seen[gas] = 77;
+    RGPPlayStationPressure(seen, ps);
+    XCTAssertEqual(ps[RGPRacingButton(map, RGPRacingControlGas) == RGPButtonR2 ? 9 : 8], 77);
+    _pad.onPressure = nil;
+    free(seen);
+}
+
+// The 10 % white layers that fill a pedal from the bottom.
+- (NSArray<NSNumber *> *)pedalFillHeights {
+    NSMutableArray *heights = [NSMutableArray array];
+    for (CALayer *layer in _pad.layer.sublayers.firstObject.sublayers) {
+        if (![layer isKindOfClass:CAShapeLayer.class] || layer.hidden) continue;
+        CAShapeLayer *shape = (CAShapeLayer *)layer;
+        if (!shape.fillColor || fabs(CGColorGetAlpha(shape.fillColor) - 0.1) > 0.001) continue;
+        [heights addObject:@(shape.path ? CGPathGetPathBoundingBox(shape.path).size.height : 0)];
+    }
+    return heights;
+}
+
+- (void)testPedalFillShowsHowHardItIsPressed {
+    [self setUpPad:RGPTouchLayoutRacing size:CGSizeMake(874, 402) title:@"BLES00175"];
+    _pad.onPressure = ^(const uint8_t *p) {};
+    const CGRect r = [_pad frameOfControl:@"Gas"];
+    XCTAssertEqualObjects([self pedalFillHeights], (@[@0, @0]));
+    [_pad beginContact:@1 at:mid(r)];
+    [_pad publish];
+    NSArray<NSNumber *> *h = [self pedalFillHeights];
+    const CGFloat filled = MAX(h[0].doubleValue, h[1].doubleValue);
+    XCTAssertGreaterThan(filled, 0.55 * r.size.height);
+    XCTAssertLessThan(filled, 0.7 * r.size.height);
+    [_pad endContact:@1];
+    // A host without pressure gets full presses, so the pedal fills all the way.
+    _pad.onPressure = nil;
+    [_pad beginContact:@1 at:CGPointMake(CGRectGetMidX(r), CGRectGetMaxY(r) - 1)];
+    [_pad publish];
+    h = [self pedalFillHeights];
+    XCTAssertEqualWithAccuracy(MAX(h[0].doubleValue, h[1].doubleValue), r.size.height, 0.5);
 }
 
 - (void)testSwitchingLayoutReleasesEverything {

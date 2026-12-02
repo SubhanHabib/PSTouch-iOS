@@ -13,6 +13,9 @@ NS_ASSUME_NONNULL_BEGIN
 
 // Input callbacks use libretro digital bit positions and signed analog axes.
 typedef void (^RGPInputHandler)(uint16_t, int16_t, int16_t, int16_t, int16_t);
+// How hard each button is pressed, 0 to 255, for the 16 libretro bits. Held
+// buttons are 255; a racing pedal follows the finger (higher is harder).
+typedef void (^RGPPressureHandler)(const uint8_t *pressure);
 
 typedef struct {
     CGRect game;
@@ -28,6 +31,8 @@ FOUNDATION_EXPORT RGPLayout RGPLayoutForView(UIView *view);
 // Digital and analog formats used by the PS2 and PS3 pad APIs.
 FOUNDATION_EXPORT uint16_t RGPPlayStationButtons(uint16_t libretroButtons);
 FOUNDATION_EXPORT uint8_t RGPPlayStationAxis(int16_t axis);
+// Reorders 16 libretro pressures to PlayStation bits (8 is L2, 9 is R2).
+FOUNDATION_EXPORT void RGPPlayStationPressure(const uint8_t *libretroPressure, uint8_t *playStationPressure);
 
 // libretro digital bits, as sent to RGPInputHandler.
 typedef NS_OPTIONS(uint16_t, RGPButton) {
@@ -135,6 +140,9 @@ FOUNDATION_EXPORT void RGPTouchLayoutMenuSelect(NSString *_Nullable title);     
 
 @interface RGPControllerView : RGPPadView
 @property(nonatomic,copy,nullable) RGPInputHandler onInput;
+// Called right after onInput. With it set, the racing pedals are analog and
+// their fill shows how hard they are pressed; without it they press fully.
+@property(nonatomic,copy,nullable) RGPPressureHandler onPressure;
 @property(nonatomic,copy,nullable) void (^onMenu)(void);
 @property(nonatomic) BOOL menuOnly;
 @property(nonatomic) BOOL separatePanel;

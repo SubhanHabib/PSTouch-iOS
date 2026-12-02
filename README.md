@@ -84,6 +84,15 @@ The player sets these in the launcher (every game) or a game's menu (that game).
 
 The wheel turns a quarter turn to full lock and springs back on release. Holding both arrows steers straight. Pause, accept and back always follow the game's row. The layout redraws as soon as a setting changes.
 
+### Analog pedals
+
+The pedals press harder the higher the finger is. A touch at the bottom is a light 10 %. The amount rises to full at 85 % of the pedal's height and stays full above that. Sliding up or down changes it while held. A faint white fill (10 % opacity) rises inside each pedal to show the amount.
+
+The amount reaches the game through `onPressure`, called right after `onInput`. It passes 16 values (0–255) in libretro bit order: a pedal sends its amount, every other held button 255. `RGPPlayStationPressure` reorders them into PlayStation bit order, the same way `RGPPlayStationButtons` does for the bits.
+
+- PS3: the app passes L2 and R2 to the runtime's `ps3recomp_pad_set_touch_triggers`, so the game reads analog triggers.
+- PS1 and PS2: the pedals stay on or off, because the games read them as digital buttons. Without `onPressure`, the fill shows full while a pedal is held.
+
 The rows come from each game's default controls:
 
 | Game | Source | Confidence |

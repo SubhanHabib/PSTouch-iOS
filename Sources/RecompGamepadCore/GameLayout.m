@@ -28,14 +28,19 @@ RGPLayout RGPLayoutForView(UIView *view) {
 }
 #endif
 
+// Destination bit for each source bit, in libretro joypad order.
+static const uint8_t kPlayStationBits[] = {14, 15, 0, 3, 4, 6, 7, 5, 13, 12, 10, 11, 8, 9, 1, 2};
+
 uint16_t RGPPlayStationButtons(uint16_t buttons) {
-    // Destination bit for each source bit, in libretro joypad order.
-    static const uint8_t bits[] = {14, 15, 0, 3, 4, 6, 7, 5, 13, 12, 10, 11, 8, 9, 1, 2};
     uint16_t result = 0;
     for (unsigned i = 0; i < 16; ++i) {
-        if (buttons & (1u << i)) result |= 1u << bits[i];
+        if (buttons & (1u << i)) result |= 1u << kPlayStationBits[i];
     }
     return result;
+}
+
+void RGPPlayStationPressure(const uint8_t *in, uint8_t *out) {
+    for (unsigned i = 0; i < 16; ++i) out[kPlayStationBits[i]] = in[i];
 }
 
 uint8_t RGPPlayStationAxis(int16_t axis) {

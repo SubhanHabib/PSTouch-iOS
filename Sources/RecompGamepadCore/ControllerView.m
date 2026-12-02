@@ -186,6 +186,8 @@ static const uint16_t kFaceMasks[] = {RGPButtonTriangle, RGPButtonCircle, RGPBut
     int           _count;
     CAShapeLayer* _shape[MAX_SLOTS];
     CAShapeLayer* _decor[MAX_SLOTS];  /* D-pad arrow or pedal grip */
+    CAShapeLayer* _fill[MAX_SLOTS];   /* racing pedals: how far the pedal is pressed */
+    CGFloat       _amount[MAX_SLOTS]; /* racing pedals: 0 released, 0.1 light to 1 full */
     CATextLayer*  _text[MAX_SLOTS];
     CGRect        _previousSafe;
     CAShapeLayer* _stickBase[2];
@@ -198,6 +200,7 @@ static const uint16_t kFaceMasks[] = {RGPButtonTriangle, RGPButtonCircle, RGPBut
     CGFloat       _stickRadius;
     const RGPRacingMap *_map;
     NSMapTable*   _roles;            /* UITouch -> NSNumber role */
+    NSMapTable*   _where;            /* UITouch -> NSValue point, for the pedals */
     uint32_t      _shown;            /* slots drawn pressed */
     uint32_t      _accessibilitySlots;
     CGRect        _menuRect;
@@ -241,6 +244,7 @@ static const uint16_t kFaceMasks[] = {RGPButtonTriangle, RGPButtonCircle, RGPBut
     _sticks = YES;
     _map = RGPRacingMapForTitle(nil);
     _roles = [NSMapTable strongToStrongObjectsMapTable];
+    _where = [NSMapTable strongToStrongObjectsMapTable];
     _wheelGrab = NAN;
     _controls = [CALayer layer];
     [self.layer addSublayer:_controls];
@@ -250,6 +254,9 @@ static const uint16_t kFaceMasks[] = {RGPButtonTriangle, RGPButtonCircle, RGPBut
         _shape[i].strokeColor = [PadColor colorWithWhite:1 alpha:0.45].CGColor;
         _shape[i].lineWidth = 1.5;
         [_controls addSublayer:_shape[i]];
+        _fill[i] = [CAShapeLayer layer];
+        _fill[i].fillColor = [PadColor colorWithWhite:1 alpha:0.1].CGColor;
+        [_controls addSublayer:_fill[i]];
         _decor[i] = [CAShapeLayer layer];
         _decor[i].fillColor = [PadColor colorWithWhite:1 alpha:0.75].CGColor;
         [_controls addSublayer:_decor[i]];
@@ -584,6 +591,7 @@ static CGPathRef arrowPath(CGRect r, int arrow) {
         const Slot *slot = &_slot[i];
         _shape[i].hidden = !used;
         _decor[i].hidden = !used || !(slot->arrow || slot->shape == SHAPE_PEDAL || (_steering && slot->icon));
+        _fill[i].hidden = !used || slot->shape != SHAPE_PEDAL;
         _text[i].hidden = !used || !slot->label;
     }
     const BOOL wheel = _steering && _steerStyle == RGPSteeringStyleWheel;
@@ -972,11 +980,13 @@ static BOOL menuButtonFor(RGPRacingControl control) {
         else _stickOrigin[stick] = _stickPos[stick] = p;
     }
     [_roles setObject:@(role) forKey:contact];
+    [_where setObject:[NSValue valueWithBytes:&p objCType:@encode(CGPoint)] forKey:contact];
 }
 
 - (void)moveContact:(id)contact to:(CGPoint)p {
     NSNumber *role = [_roles objectForKey:contact];
     if (!role) return;
+    [_where setObject:[NSValue valueWithBytes:&p objCType:@encode(CGPoint)] forKey:contact];
     const int held = role.intValue;
     if (held == ROLE_LSTICK && [self wheel]) {
         const CGFloat a = [self wheelAngleAt:p];
@@ -1004,6 +1014,7 @@ static BOOL menuButtonFor(RGPRacingControl control) {
         if (!stick) { _wheelAngle = 0; _wheelGrab = NAN; }   /* the wheel springs back */
     }
     [_roles removeObjectForKey:contact];
+    [_where removeObjectForKey:contact];
 }
 
 #if TARGET_OS_OSX
@@ -1031,12 +1042,33 @@ static int16_t stick_axis(CGFloat delta, CGFloat radius) {
     return radius > 0 ? (int16_t)lround(fmin(1., fmax(-1., delta/radius)) * INT16_MAX) : 0;
 }
 
+// A pedal is a trigger: the higher the finger, the harder the press. The
+// bottom edge is a light touch (10 %); the top 15 % is full.
+static const CGFloat kPedalLight = 0.1, kPedalFull = 0.85;
+
+- (CGFloat)pedal:(int)i amountAt:(CGPoint)p {
+    const CGRect r = _slot[i].rect;
+    if (r.size.height <= 0) return 1;
+    const CGFloat up = (CGRectGetMaxY(r) - p.y) / r.size.height;   /* 0 at the bottom, 1 at the top */
+    return fmax(kPedalLight, fmin(1, kPedalLight + (1 - kPedalLight) * up / kPedalFull));
+}
+
 - (void)publish
 {
     uint32_t pressed = _accessibilitySlots;
+    for (int i = 0; i < _count; i++) _amount[i] = (_accessibilitySlots & (1u << i)) ? 1 : 0;
     for (id t in _roles) {
         const int role = [[_roles objectForKey:t] intValue];
-        if (role >= 0 && role < _count) pressed |= 1u << role;
+        if (role < 0 || role >= _count) continue;
+        pressed |= 1u << role;
+        CGFloat amount = 1;
+        NSValue *at = [_where objectForKey:t];
+        if (at && _slot[role].shape == SHAPE_PEDAL) {
+            CGPoint p;
+            [at getValue:&p size:sizeof p];
+            amount = [self pedal:role amountAt:p];
+        }
+        _amount[role] = fmax(_amount[role], amount);   /* two fingers on one pedal: the harder one */
     }
     unsigned btn = 0;
     for (int i = 0; i < _count; i++) if (pressed & (1u << i)) btn |= _slot[i].mask;
@@ -1068,6 +1100,17 @@ static int16_t stick_axis(CGFloat delta, CGFloat radius) {
         }
     }
     if (self.onInput) self.onInput((uint16_t)btn, ax[0], ax[1], ax[2], ax[3]);
+    if (self.onPressure) {
+        uint8_t pressure[16] = {0};
+        for (int i = 0; i < _count; i++) {
+            if (!(pressed & (1u << i))) continue;
+            const uint8_t v = (uint8_t)lround(255 * _amount[i]);
+            for (int b = 0; b < 16; b++)
+                if ((_slot[i].mask & (1u << b)) && v > pressure[b]) pressure[b] = v;
+        }
+        for (int b = 0; b < 16; b++) if ((btn & (1u << b)) && !pressure[b]) pressure[b] = 255;   /* D-pad steering */
+        self.onPressure(pressure);
+    }
     _shown = pressed;
     [self redraw];
 }
@@ -1078,8 +1121,11 @@ static int16_t stick_axis(CGFloat delta, CGFloat radius) {
     [CATransaction setDisableActions:YES];
     for (int i = 0; i < _count; i++) {
         const BOOL down = (_shown & (1u << i)) != 0;
-        const CGFloat alpha = !_steering ? (down ? 0.55 : 0.18) : down ? (_slot[i].bare ? 0.2 : 0.4) : _slot[i].bare ? 0 : 0.14;
+        const BOOL pedal = _slot[i].shape == SHAPE_PEDAL;
+        const CGFloat alpha = !_steering ? (down ? 0.55 : 0.18)
+                            : down && !pedal ? (_slot[i].bare ? 0.2 : 0.4) : _slot[i].bare ? 0 : 0.14;
         _shape[i].fillColor = [PadColor colorWithWhite:1 alpha:alpha].CGColor;
+        if (pedal) [self drawPedalFill:i amount:!down ? 0 : self.onPressure ? _amount[i] : 1];
     }
     for (int s = 0; s < 2; s++) {
         const CGPoint o = _stickOrigin[s], k = _stickPos[s];
@@ -1110,8 +1156,22 @@ static int16_t stick_axis(CGFloat delta, CGFloat radius) {
     [CATransaction commit];
 }
 
+// The pedal fills from the bottom as it is pressed. A host without
+// pressure gets full presses, so its pedals fill all the way.
+- (void)drawPedalFill:(int)i amount:(CGFloat)amount {
+    if (amount <= 0) { _fill[i].path = NULL; return; }
+    const CGRect r = _slot[i].rect;
+    const CGFloat corner = 0.22 * r.size.width, h = r.size.height * amount;
+    CGPathRef pedal = CGPathCreateWithRoundedRect(r, corner, corner, NULL);
+    CGPathRef level = CGPathCreateWithRect(CGRectMake(r.origin.x, CGRectGetMaxY(r) - h, r.size.width, h), NULL);
+    assignPath(_fill[i], CGPathCreateCopyByIntersectingPath(pedal, level, false));
+    CGPathRelease(pedal);
+    CGPathRelease(level);
+}
+
 - (void)resetTouches {
     [_roles removeAllObjects];
+    [_where removeAllObjects];
     _accessibilitySlots = 0;
     _wheelAngle = 0;
     _wheelGrab = NAN;
