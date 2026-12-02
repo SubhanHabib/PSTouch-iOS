@@ -96,10 +96,16 @@ final class FolderStore: SaveStore {
     init?(defaults: UserDefaults = .standard) {
         guard let bookmark = defaults.data(forKey: Self.bookmarkKey) else { return nil }
         var stale = false
-        guard let url = try? URL(resolvingBookmarkData: bookmark, options: [], relativeTo: nil, bookmarkDataIsStale: &stale) else { return nil }
+        #if os(macOS)
+        let scope: URL.BookmarkResolutionOptions = .withSecurityScope, freshScope: URL.BookmarkCreationOptions = .withSecurityScope
+        #else
+        let scope: URL.BookmarkResolutionOptions = [], freshScope: URL.BookmarkCreationOptions = []
+        #endif
+        guard let url = (try? URL(resolvingBookmarkData: bookmark, options: scope, relativeTo: nil, bookmarkDataIsStale: &stale))
+                ?? (try? URL(resolvingBookmarkData: bookmark, options: [], relativeTo: nil, bookmarkDataIsStale: &stale)) else { return nil }
         if stale, url.startAccessingSecurityScopedResource() {
             defer { url.stopAccessingSecurityScopedResource() }
-            if let fresh = try? url.bookmarkData() { defaults.set(fresh, forKey: Self.bookmarkKey) }
+            if let fresh = (try? url.bookmarkData(options: freshScope)) ?? (try? url.bookmarkData()) { defaults.set(fresh, forKey: Self.bookmarkKey) }
         }
         folder = url; name = url.lastPathComponent
     }

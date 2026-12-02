@@ -48,7 +48,7 @@ import UIKit
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         #if os(macOS)
-        let data = try url.bookmarkData(options: .withSecurityScope)
+        let data = try (try? url.bookmarkData(options: .withSecurityScope)) ?? url.bookmarkData()  // plain when not sandboxed
         #else
         let data = try url.bookmarkData()
         #endif
