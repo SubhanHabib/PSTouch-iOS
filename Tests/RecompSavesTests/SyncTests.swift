@@ -1,0 +1,66 @@
+import XCTest
+@testable import RecompSaves
+
+// Two devices sharing one save folder (stands in for an iCloud Drive folder).
+final class SyncTests: XCTestCase {
+    var root: URL!
+    override func setUpWithError() throws {
+        root = FileManager.default.temporaryDirectory.appendingPathComponent("RecompSavesTests-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: root.appendingPathComponent("shared"), withIntermediateDirectories: true)
+    }
+    override func tearDownWithError() throws { try? FileManager.default.removeItem(at: root) }
+
+    func device(_ name: String) -> (RecompSaveSync, URL) {
+        let defaults = UserDefaults(suiteName: "RecompSavesTests.\(name).\(UUID().uuidString)")!
+        let sync = RecompSaveSync(defaults: defaults)
+        sync.storesOverride = [FolderStore(folder: root.appendingPathComponent("shared"))]
+        return (sync, root.appendingPathComponent("\(name)/MemoryCards/carbon"))
+    }
+    func write(_ dir: URL, _ text: String, file: String = "card.ps2") throws {
+        let url = dir.appendingPathComponent(file)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(text.utf8).write(to: url)
+    }
+    func read(_ dir: URL, file: String = "card.ps2") -> String? { try? String(contentsOf: dir.appendingPathComponent(file)) }
+    func prepare(_ s: RecompSaveSync, _ dir: URL, keep: Bool? = nil) -> RecompSaveSyncResult {
+        let e = expectation(description: "sync"); var out: RecompSaveSyncResult!
+        if let keep { s.resolve(slot: "ps2.carbon", directory: dir, keepThisDevice: keep) { out = $0; e.fulfill() } }
+        else { s.prepare(slot: "ps2.carbon", directory: dir) { out = $0; e.fulfill() } }
+        wait(for: [e], timeout: 30); return out
+    }
+
+    func testResumeOnAnotherDeviceAndConflicts() throws {
+        let (a, dirA) = device("iPad"), (b, dirB) = device("AppleTV")
+        try write(dirA, "career 10%")
+        XCTAssertEqual(prepare(a, dirA).kind, .uploaded)            // first sync sends A's saves
+        XCTAssertEqual(prepare(b, dirB).kind, .restored)            // a fresh device takes them
+        XCTAssertEqual(read(dirB), "career 10%")
+        XCTAssertEqual(prepare(b, dirB).kind, .upToDate)
+
+        try write(dirB, "career 20%")                               // play on B
+        XCTAssertEqual(prepare(b, dirB).kind, .uploaded)
+        XCTAssertEqual(prepare(a, dirA).kind, .restored)            // A resumes from B
+        XCTAssertEqual(read(dirA), "career 20%")
+        let backups = dirA.deletingLastPathComponent().appendingPathComponent("Save backups/carbon")
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: backups.path).count, 1)
+
+        try write(dirA, "career 30% on A"); try write(dirB, "career 25% on B")
+        XCTAssertEqual(prepare(a, dirA).kind, .uploaded)            // A sends first
+        let clash = prepare(b, dirB)
+        XCTAssertEqual(clash.kind, .conflict)                       // B changed too: ask the player
+        XCTAssertEqual(read(dirB), "career 25% on B")               // nothing replaced before they answer
+        XCTAssertEqual(prepare(b, dirB, keep: false).kind, .restored)
+        XCTAssertEqual(read(dirB), "career 30% on A")
+    }
+
+    func testFolderSaves() throws {
+        let (a, dirA) = device("iPhone")
+        try write(dirA, "slot 1", file: "BLUS30036-SAVE0/SYS-DATA")
+        try write(dirA, "slot 2", file: "BLUS30036-SAVE1/SYS-DATA")
+        XCTAssertEqual(prepare(a, dirA).kind, .uploaded)
+        let (b, dirB) = device("iPad")
+        XCTAssertEqual(prepare(b, dirB).kind, .restored)
+        XCTAssertEqual(read(dirB, file: "BLUS30036-SAVE1/SYS-DATA"), "slot 2")
+        XCTAssertEqual(try SaveArchive.contentHash(of: dirA), try SaveArchive.contentHash(of: dirB))
+    }
+}
