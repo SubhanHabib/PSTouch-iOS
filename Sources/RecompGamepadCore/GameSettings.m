@@ -4,6 +4,8 @@ NSNotificationName const RGPGameSettingsDidChangeNotification = @"RGPGameSetting
 NSString *const RGPGameSettingKeyInfo = @"key";
 NSString *const RGPGameSettingTitleInfo = @"title";
 
+NSArray<RGPGameSetting *> *RGPRacingSettingRows(void);   // RacingControls.m
+
 @implementation RGPGameSetting
 - (instancetype)initWithKey:(NSString *)key title:(NSString *)title values:(NSArray *)values
                      labels:(NSArray<NSString *> *)labels defaultValue:(id)defaultValue {
@@ -58,6 +60,7 @@ NSString *const RGPGameSettingTitleInfo = @"title";
             [NSNotificationCenter.defaultCenter postNotificationName:RGPTouchLayoutDidChangeNotification object:nil];
         };
         [_builtIn addObject:touch];
+        [_builtIn addObjectsFromArray:RGPRacingSettingRows()];
 #endif
     }
     return self;
@@ -104,6 +107,9 @@ static NSString *gameKey(RGPGameSetting *s, NSString *title) {
 }
 
 static BOOL ownChoice(RGPGameSetting *s, NSString *title) { return s.perGame && title.length > 0; }
+// A game's own choice can go back to the launcher value, unless the launcher
+// does not show the setting (then there is nothing to go back to).
+static BOOL hasDefault(RGPGameSetting *s, NSString *title) { return ownChoice(s, title) && s.inLauncher; }
 
 static NSInteger indexOf(RGPGameSetting *s, id value) {
     if (!value) return NSNotFound;
@@ -151,7 +157,7 @@ static NSString *labelFor(RGPGameSetting *s, id value) {
     RGPGameSetting *s = [self settingForKey:key];
     if (!s) return [[NSUserDefaults.standardUserDefaults objectForKey:key] description] ?: @"";
     id own = [self ownValue:s title:title];
-    if (own || !ownChoice(s, title)) return labelFor(s, own ?: [self sharedValue:s]);
+    if (own || !hasDefault(s, title)) return labelFor(s, own ?: [self sharedValue:s]);
     return [NSString stringWithFormat:@"Default (%@)", labelFor(s, [self sharedValue:s])];
 }
 
@@ -162,7 +168,7 @@ static NSString *labelFor(RGPGameSetting *s, id value) {
 
 // What a tap or a list offers. A game's own choice starts with NSNull (Default).
 - (NSArray *)choices:(RGPGameSetting *)s title:(NSString *)title inGame:(BOOL)inGame {
-    if (!(inGame && ownChoice(s, title))) return s.values;
+    if (!(inGame && hasDefault(s, title))) return s.values;
     return [@[NSNull.null] arrayByAddingObjectsFromArray:s.values];
 }
 
@@ -205,7 +211,7 @@ static NSString *labelFor(RGPGameSetting *s, id value) {
         // Default, then each value that differs from what Default gives.
         [order removeObject:[self sharedValue:s]];
         current = [self ownValue:s title:forGame] ?: NSNull.null;
-    } else current = [self sharedValue:s];
+    } else current = [self ownValue:s title:forGame] ?: [self sharedValue:s];
     NSInteger at = [order indexOfObject:current];
     id next = order[at == NSNotFound ? 0 : (at + 1) % order.count];
     return [self choose:next setting:s title:forGame];

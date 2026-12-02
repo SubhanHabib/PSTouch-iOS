@@ -1,5 +1,6 @@
 #import "RecompGamepadCore.h"
 #import <ctype.h>
+#import <math.h>
 #import <string.h>
 
 // What the racing layout presses in each game, from that game's default
@@ -109,4 +110,176 @@ NSString *RGPRacingControlLabel(const RGPRacingMap *map, RGPRacingControl contro
         case RGPRacingControlBack: return symbol(RGPRacingButton(map, control));
     }
     return @"";
+}
+
+const char *RGPButtonTagCString(uint16_t mask) {
+    switch (mask) {
+        case X: return "✕";
+        case O: return "○";
+        case SQ: return "□";
+        case TRI: return "△";
+        case L1: return "L1";
+        case L2: return "L2";
+        case L3: return "L3";
+        case R1: return "R1";
+        case R2: return "R2";
+        case R3: return "R3";
+        case SELECT: return "SELECT";
+        case ST: return "START";
+        case UP: return "↑";
+        case RGPButtonDown: return "↓";
+        case RGPButtonLeft: return "←";
+        case RGPButtonRight: return "→";
+        default: return "";
+    }
+}
+
+NSString *RGPButtonTag(uint16_t mask) { return @(RGPButtonTagCString(mask)); }
+
+#pragma mark - Player settings
+
+NSString *const RGPRacingSteeringKey = @"RGPRacingSteering";
+NSString *const RGPRacingSizeKey = @"RGPRacingSize";
+NSString *const RGPRacingOpacityKey = @"RGPRacingOpacity";
+NSString *const RGPRacingTagsKey = @"RGPRacingTags";
+NSString *const RGPRacingSteerOutputKey = @"RGPRacingSteerOutput";
+
+static NSString *const kStyles[RGPSteeringStyleCount] = {@"stick", @"slider", @"wheel", @"arrows"};
+static NSString *const kStyleNames[RGPSteeringStyleCount] = {@"Stick", @"Slider", @"Wheel", @"Arrows"};
+static NSString *const kControlKeys[RGPRacingControlCount] = {
+    @"gas", @"brake", @"handbrake", @"nitro", @"camera", @"lookBack", @"gearUp", @"gearDown", @"extra",
+    @"pause", @"accept", @"back",
+};
+static NSString *const kControlTitles[RGPRacingControlExtra + 1] = {
+    @"Accelerator", @"Brake", @"E-brake", @"Nitro", @"Camera", @"Look back", @"Gear up", @"Gear down", @"Extra button",
+};
+
+// What the remap rows offer, in menu order.
+typedef struct { __unsafe_unretained NSString *value, *label; uint16_t mask; } NamedButton;
+static const NamedButton kButtons[] = {
+    {@"cross", @"✕", X}, {@"circle", @"○", O}, {@"square", @"□", SQ}, {@"triangle", @"△", TRI},
+    {@"l1", @"L1", L1}, {@"r1", @"R1", R1}, {@"l2", @"L2", L2}, {@"r2", @"R2", R2},
+    {@"l3", @"L3", L3}, {@"r3", @"R3", R3}, {@"select", @"Select", SELECT}, {@"start", @"Start", ST},
+    {@"up", @"D-pad ↑", UP}, {@"down", @"D-pad ↓", RGPButtonDown},
+    {@"left", @"D-pad ←", RGPButtonLeft}, {@"right", @"D-pad →", RGPButtonRight},
+};
+enum { BUTTON_COUNT = sizeof kButtons / sizeof kButtons[0] };
+
+NSString *RGPRacingButtonKey(RGPRacingControl control) {
+    if (control < 0 || control >= RGPRacingControlCount) control = RGPRacingControlGas;
+    return [@"RGPRacingButton." stringByAppendingString:kControlKeys[control]];
+}
+
+// The saved value, as GameSettings stores it: the game's own choice under
+// "key.title", else the value for every game under "key". nil if neither is valid.
+static id savedValue(NSString *key, NSString *title, BOOL (^ok)(id value)) {
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    if (title.length) {
+        id own = [defaults objectForKey:[key stringByAppendingFormat:@".%@", title]];
+        if (own && ok(own)) return own;
+    }
+    id shared = [defaults objectForKey:key];
+    return shared && ok(shared) ? shared : nil;
+}
+
+static BOOL isString(id value) { return [value isKindOfClass:NSString.class]; }
+static BOOL isNumber(id value) { return [value isKindOfClass:NSNumber.class]; }
+
+RGPSteeringStyle RGPRacingSteeringStyleForTitle(NSString *title) {
+    NSString *value = savedValue(RGPRacingSteeringKey, title, ^BOOL(id v) { return isString(v); });
+    for (NSInteger i = 0; i < RGPSteeringStyleCount; i++)
+        if ([value isEqualToString:kStyles[i]]) return (RGPSteeringStyle)i;
+    return RGPSteeringStyleStick;
+}
+
+CGFloat RGPRacingSizeForTitle(NSString *title) {
+    NSNumber *value = savedValue(RGPRacingSizeKey, title, ^BOOL(id v) { return isNumber(v); });
+    return value ? fmin(1.5, fmax(0.6, value.doubleValue / 100)) : 1.0;
+}
+
+CGFloat RGPRacingOpacityForTitle(NSString *title) {
+    NSNumber *value = savedValue(RGPRacingOpacityKey, title, ^BOOL(id v) { return isNumber(v); });
+    return value ? fmin(1.0, fmax(0.2, value.doubleValue / 100)) : 0.85;
+}
+
+BOOL RGPRacingTagsForTitle(NSString *title) {
+    NSNumber *value = savedValue(RGPRacingTagsKey, title, ^BOOL(id v) { return isNumber(v); });
+    return value ? value.boolValue : YES;
+}
+
+uint16_t RGPRacingButtonForTitle(const RGPRacingMap *map, NSString *title, RGPRacingControl control) {
+    const uint16_t game = RGPRacingButton(map, control);
+    if (control < 0 || control > RGPRacingControlExtra) return game;   // pause, accept and back follow the game
+    NSString *value = savedValue(RGPRacingButtonKey(control), title, ^BOOL(id v) { return isString(v); });
+    if ([value isEqualToString:@"off"]) return 0;
+    for (int i = 0; i < BUTTON_COUNT; i++)
+        if ([value isEqualToString:kButtons[i].value]) return kButtons[i].mask;
+    return game;
+}
+
+RGPSteering RGPRacingSteeringForTitle(const RGPRacingMap *map, NSString *title) {
+    NSString *value = savedValue(RGPRacingSteerOutputKey, title, ^BOOL(id v) { return isString(v); });
+    if ([value isEqualToString:@"stick"]) return RGPSteeringStick;
+    if ([value isEqualToString:@"dpad"]) return RGPSteeringDPad;
+    return map ? map->steering : RGPSteeringStick;
+}
+
+#pragma mark - Settings rows
+
+// Shown in the launcher, and in a game's menu while that game uses the racing layout.
+static BOOL showsRacing(NSString *title) {
+    return !title.length || RGPTouchLayoutForTitle(title) == RGPTouchLayoutRacing;
+}
+
+static RGPGameSetting *racingRow(NSString *key, NSString *title, NSArray *values, NSArray<NSString *> *labels,
+                                 id defaultValue, NSString *icon, NSString *group) {
+    RGPGameSetting *s = [[RGPGameSetting alloc] initWithKey:key title:title values:values labels:labels
+                                               defaultValue:defaultValue];
+    s.icon = icon;
+    s.group = group;
+    s.perGame = YES;
+    s.visible = ^BOOL(NSString *forGame) { return showsRacing(forGame); };
+    return s;
+}
+
+// The Racing and Racing buttons rows. GameSettings adds them on iOS.
+NSArray<RGPGameSetting *> *RGPRacingSettingRows(void);
+NSArray<RGPGameSetting *> *RGPRacingSettingRows(void) {
+    NSMutableArray *rows = [NSMutableArray array];
+    [rows addObject:racingRow(RGPRacingSteeringKey, @"Steering", [NSArray arrayWithObjects:kStyles count:RGPSteeringStyleCount],
+                              [NSArray arrayWithObjects:kStyleNames count:RGPSteeringStyleCount], kStyles[0],
+                              @"steeringwheel", @"Racing")];
+    [rows addObject:racingRow(RGPRacingSizeKey, @"Control size", @[@90, @100, @115], @[@"Small", @"Normal", @"Large"],
+                              @100, @"arrow.up.left.and.arrow.down.right", @"Racing")];
+    [rows addObject:racingRow(RGPRacingOpacityKey, @"Control opacity", @[@50, @70, @85, @100],
+                              @[@"50%", @"70%", @"85%", @"100%"], @85, @"circle.lefthalf.filled", @"Racing")];
+    [rows addObject:racingRow(RGPRacingTagsKey, @"Button tags", @[@YES, @NO], @[@"On", @"Off"], @YES, @"tag", @"Racing")];
+
+    // Remapping is for one game: the buttons differ from game to game.
+    NSMutableArray *values = [NSMutableArray arrayWithObject:@"game"], *labels = [NSMutableArray arrayWithObject:@"Game"];
+    for (int i = 0; i < BUTTON_COUNT; i++) { [values addObject:kButtons[i].value]; [labels addObject:kButtons[i].label]; }
+    [values addObject:@"off"];
+    [labels addObject:@"Off"];
+    for (NSInteger c = 0; c <= RGPRacingControlExtra; c++) {
+        RGPGameSetting *s = racingRow(RGPRacingButtonKey((RGPRacingControl)c), kControlTitles[c], values, labels, @"game",
+                                      @"gamecontroller", @"Racing buttons");
+        s.inLauncher = NO;
+        s.visible = ^BOOL(NSString *forGame) { return forGame.length && showsRacing(forGame); };
+        s.note = ^NSString *(id value, NSString *forGame) {
+            if (![value isEqual:@"game"]) return nil;
+            const uint16_t mask = RGPRacingButton(RGPRacingMapForTitle(forGame), (RGPRacingControl)c);
+            return mask ? RGPButtonTag(mask) : @"not used";
+        };
+        [rows addObject:s];
+    }
+    RGPGameSetting *steer = racingRow(RGPRacingSteerOutputKey, @"Steering sends", @[@"game", @"stick", @"dpad"],
+                                      @[@"Game", @"Left stick", @"D-pad"], @"game", @"steeringwheel", @"Racing buttons");
+    steer.inLauncher = NO;
+    steer.visible = ^BOOL(NSString *forGame) { return forGame.length && showsRacing(forGame); };
+    steer.note = ^NSString *(id value, NSString *forGame) {
+        if (![value isEqual:@"game"]) return nil;
+        return RGPRacingMapForTitle(forGame)->steering == RGPSteeringDPad ? @"D-pad" : @"Left stick";
+    };
+    [rows addObject:steer];
+    return rows;
 }

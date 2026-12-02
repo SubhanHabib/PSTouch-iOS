@@ -32,6 +32,18 @@ static CGPoint mid(CGRect r) { return CGPointMake(CGRectGetMidX(r), CGRectGetMid
     };
 }
 
+- (void)tearDown {
+    NSUserDefaults *d = NSUserDefaults.standardUserDefaults;
+    for (NSString *key in @[RGPRacingSteeringKey, RGPRacingSteerOutputKey,
+                            [RGPRacingButtonKey(RGPRacingControlGas) stringByAppendingString:@".BLES00175"]])
+        [d removeObjectForKey:key];
+    [super tearDown];
+}
+
+- (void)setRacing:(NSString *)key to:(id)value {
+    [NSUserDefaults.standardUserDefaults setObject:value forKey:key];
+}
+
 - (void)press:(NSString *)name contact:(int)contact {
     CGRect r = [_pad frameOfControl:name];
     XCTAssertFalse(CGRectIsNull(r), @"%@", name);
@@ -86,8 +98,93 @@ static CGPoint mid(CGRect r) { return CGPointMake(CGRectGetMidX(r), CGRectGetMid
     [_pad beginContact:@3 at:CGPointMake(560, 200)];
     [_pad publish];
     XCTAssertEqual(_buttons, 0);
-    [self press:@"Pause" contact:4];
+    [self press:@"Start" contact:4];
     XCTAssertEqual(_buttons, RGPButtonStart);
+    [_pad endContact:@4];
+    [self press:@"Select" contact:5];
+    XCTAssertEqual(_buttons, RGPButtonSelect);
+}
+
+- (void)testWheelTurnsAQuarterToFullLockAndSpringsBack {
+    [self setRacing:RGPRacingSteeringKey to:@"wheel"];
+    [self setUpPad:RGPTouchLayoutRacing size:CGSizeMake(874, 402) title:@"BLES00175"];
+    CGRect wheel = [_pad frameOfControl:@"Steering"];
+    CGPoint c = mid(wheel);
+    CGFloat r = 0.8 * wheel.size.width / 2;
+    [_pad beginContact:@1 at:CGPointMake(c.x, c.y - r)];          // top of the rim
+    [_pad moveContact:@1 to:CGPointMake(c.x + r * M_SQRT1_2, c.y - r * M_SQRT1_2)];
+    [_pad publish];
+    XCTAssertEqualWithAccuracy(_axes[0], INT16_MAX / 2, 2, @"an eighth of a turn is half lock");
+    [_pad moveContact:@1 to:CGPointMake(c.x + r, c.y)];
+    [_pad moveContact:@1 to:CGPointMake(c.x, c.y + r)];           // past the lock
+    [_pad publish];
+    XCTAssertEqual(_axes[0], INT16_MAX);
+    XCTAssertEqual(_buttons, 0);
+    [_pad endContact:@1];
+    [_pad publish];
+    XCTAssertEqual(_axes[0], 0, @"the wheel springs back");
+    // Turning the other way.
+    [_pad beginContact:@2 at:CGPointMake(c.x, c.y - r)];
+    [_pad moveContact:@2 to:CGPointMake(c.x - r, c.y)];
+    [_pad publish];
+    XCTAssertEqual(_axes[0], -INT16_MAX);
+}
+
+- (void)testArrowsSteerAndCancelOut {
+    [self setRacing:RGPRacingSteeringKey to:@"arrows"];
+    [self setUpPad:RGPTouchLayoutRacing size:CGSizeMake(874, 402) title:@"BLES00175"];
+    [self press:@"Steer left" contact:1];
+    XCTAssertEqual(_axes[0], -INT16_MAX);
+    [self press:@"Steer right" contact:2];
+    XCTAssertEqual(_axes[0], 0, @"both held: straight on");
+    [_pad endContact:@1];
+    [_pad publish];
+    XCTAssertEqual(_axes[0], INT16_MAX);
+    [_pad endContact:@2];
+    // The touch area is taller than the drawn arrow.
+    CGRect left = [_pad frameOfControl:@"Steer left"];
+    [_pad beginContact:@3 at:CGPointMake(CGRectGetMidX(left), CGRectGetMinY(left) - 20)];
+    [_pad publish];
+    XCTAssertEqual(_axes[0], -INT16_MAX);
+    // Slide across to the other arrow without lifting.
+    [_pad moveContact:@3 to:mid([_pad frameOfControl:@"Steer right"])];
+    [_pad publish];
+    XCTAssertEqual(_axes[0], INT16_MAX);
+    XCTAssertEqual(_buttons, 0);
+}
+
+- (void)testSliderSteersAlongItsTrack {
+    [self setRacing:RGPRacingSteeringKey to:@"slider"];
+    [self setUpPad:RGPTouchLayoutRacing size:CGSizeMake(874, 402) title:@"BLES00175"];
+    CGRect track = [_pad frameOfControl:@"Steering"];
+    XCTAssertGreaterThan(track.size.width, 3 * track.size.height);
+    CGPoint c = mid(track);
+    [_pad beginContact:@1 at:c];
+    [_pad moveContact:@1 to:CGPointMake(c.x + track.size.width, c.y - 50)];
+    [_pad publish];
+    XCTAssertEqual(_axes[0], INT16_MAX);
+    XCTAssertEqual(_axes[1], 0);
+    [_pad endContact:@1];
+    [_pad publish];
+    XCTAssertEqual(_axes[0], 0);
+}
+
+- (void)testSteeringCanPressTheDPad {
+    [self setRacing:RGPRacingSteerOutputKey to:@"dpad"];
+    [self setUpPad:RGPTouchLayoutRacing size:CGSizeMake(874, 402) title:@"BLES00175"];
+    CGPoint c = mid([_pad frameOfControl:@"Steering"]);
+    [_pad beginContact:@1 at:c];
+    [_pad moveContact:@1 to:CGPointMake(c.x - 200, c.y)];
+    [_pad publish];
+    XCTAssertEqual(_buttons, RGPButtonLeft);
+    XCTAssertEqual(_axes[0], 0);
+}
+
+- (void)testRemappedGasPressesItsNewButton {
+    [self setRacing:[RGPRacingButtonKey(RGPRacingControlGas) stringByAppendingString:@".BLES00175"] to:@"r1"];
+    [self setUpPad:RGPTouchLayoutRacing size:CGSizeMake(874, 402) title:@"BLES00175"];
+    [self press:@"Gas" contact:1];
+    XCTAssertEqual(_buttons, RGPButtonR1);
 }
 
 - (void)testDigitalSteeringPressesTheDPad {

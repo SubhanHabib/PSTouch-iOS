@@ -6,6 +6,7 @@
 //   TOUCH_TITLE    module id or serial for the racing map, e.g. BLES00175
 //   TOUCH_STICKS   0 hides the sticks, as for a digital-pad PS1 game
 //   TOUCH_PORTRAIT 1 holds the app in portrait (the separate controller panel)
+//   TOUCH_STEERING stick, slider, wheel or arrows: the racing steering for every game
 import SwiftUI
 import RecompGamepadUI
 import RecompGamepadCore
@@ -21,6 +22,9 @@ final class Orientation: NSObject, UIApplicationDelegate {
 @main
 struct TouchPreview: App {
     @UIApplicationDelegateAdaptor(Orientation.self) private var orientation
+    init() {
+        if let steering = env["TOUCH_STEERING"] { UserDefaults.standard.set(steering, forKey: RGPRacingSteeringKey) }
+    }
     var body: some Scene { WindowGroup { PreviewScreen() } }
 }
 

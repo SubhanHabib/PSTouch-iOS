@@ -1,13 +1,17 @@
 // Based on the UIKit pad used by NFSPS3Recomp (inFAMOUSreborn, 7da6c1e).
 #import "RecompGamepadCore.h"
 #import <QuartzCore/QuartzCore.h>
+#import <ctype.h>
 #import <math.h>
+#import <stdlib.h>
 #import <string.h>
 
 #if TARGET_OS_OSX
 #define PadColor NSColor
+#define PadFont NSFont
 #else
 #define PadColor UIColor
+#define PadFont UIFont
 #endif
 
 static CGPathRef oval(CGRect rect) { return CGPathCreateWithEllipseInRect(rect, NULL); }
@@ -24,16 +28,130 @@ static CGRect centered(CGPoint center, CGFloat w, CGFloat h) {
 }
 
 // One touch target. Layouts fill a list of these on every layout pass.
-enum { SHAPE_ROUND, SHAPE_PILL, SHAPE_PEDAL };
-enum { SLIDE_NONE, SLIDE_PAD, SLIDE_PEDALS };   // a held touch may slide to another slot in its group
+enum { SHAPE_ROUND, SHAPE_PILL, SHAPE_PEDAL, SHAPE_KEY };   // key: a rounded rectangle
+enum { SLIDE_NONE, SLIDE_PAD, SLIDE_PEDALS, SLIDE_STEER };   // a held touch may slide to another slot in its group
+enum { TEXT_MAIN, TEXT_UNDER, TEXT_TOP, TEXT_RIGHT };   // racing: where the label goes
+enum {
+    ICON_NONE, ICON_NITRO, ICON_EBRAKE, ICON_CAMERA, ICON_LOOK, ICON_PLUS, ICON_MINUS, ICON_HORN, ICON_SPEED,
+    ICON_TECH, ICON_RESET, ICON_SELECT, ICON_START, ICON_LEFT, ICON_RIGHT, ICON_MENU, ICON_COUNT
+};
 typedef struct {
     CGRect rect;
+    CGRect hit;           // a larger touch area; CGRectNull uses rect
     uint16_t mask;
-    const char *label;    // NULL draws a D-pad arrow
+    const char *label;    // NULL draws a D-pad arrow, or only the icon
     const char *name;     // frameOfControl: and buttonLabels key
     const char *speech;   // VoiceOver label when buttonLabels has none
     uint8_t shape, arrow, slide;   // arrow: direction index + 1
+    uint8_t icon, text, bare;      // racing: icon, where the label goes, no background
+    int8_t steer;                  // racing arrows: -1 steers left, +1 right
 } Slot;
+
+// Racing icons, as SVG paths in a w x h box (the same drawings as the design).
+// size: drawn width in layout units; line: stroke width in the box (0: filled).
+typedef struct { const char *d; CGFloat w, h, line, size; BOOL fill; } Icon;
+static const Icon kIcons[ICON_COUNT] = {
+    [ICON_NITRO] = {"M12 3c.6 3.4 5 5.4 5 10a5 5 0 0 1-10 0c0-2.3 1.2-3.7 2.4-4.7.1 1.8.8 2.9 2 3.4C10.9 9 11.2 6 12 3z", 24, 24, 2, 0.55, NO},
+    [ICON_EBRAKE] = {"M5 7.5a8 8 0 0 0 0 9M19 7.5a8 8 0 0 1 0 9M17.5 12a5.5 5.5 0 1 1-11 0a5.5 5.5 0 1 1 11 0z"
+                     "M10.6 14.8V9.2h1.9a1.6 1.6 0 0 1 0 3.2h-1.9", 24, 24, 2, 0.55, NO},
+    [ICON_CAMERA] = {"M4.5 7h8.5a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H4.5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2zM15 10.5l6.5-3.2v9.4L15 13.5",
+                     24, 24, 2, 0.55, NO},
+    [ICON_LOOK] = {"M9 5L4.5 9.5 9 14M4.5 9.5H15a5 5 0 0 1 0 10h-3", 24, 24, 2, 0.55, NO},
+    [ICON_PLUS] = {"M12 6v12M6 12h12", 24, 24, 2.4, 0.5, NO},
+    [ICON_MINUS] = {"M6 12h12", 24, 24, 2.4, 0.5, NO},
+    [ICON_HORN] = {"M4 9.5v5h3.5l5 4v-13l-5 4zM16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11", 24, 24, 2, 0.55, NO},
+    [ICON_SPEED] = {"M18.5 13.5a6.5 6.5 0 1 1-13 0a6.5 6.5 0 1 1 13 0zM12 13.5V10M10 3.5h4M12 3.5V7", 24, 24, 2, 0.55, NO},
+    [ICON_TECH] = {"M13 2.5L5 13.5h6l-1 8 8-11h-6z", 24, 24, 2, 0.55, NO},
+    [ICON_RESET] = {"M4 12a8 8 0 1 0 2.3-5.6M4 4v4h4", 24, 24, 2, 0.55, NO},
+    [ICON_SELECT] = {"M6 0h22a6 6 0 0 1 0 12H6a6 6 0 0 1 0-12z", 34, 12, 0, 0.85, YES},
+    [ICON_START] = {"M3 2.2v11.6a1 1 0 0 0 1.5.86l9.6-5.8a1 1 0 0 0 0-1.72L4.5 1.34A1 1 0 0 0 3 2.2z", 16, 16, 0, 0.4, YES},
+    [ICON_LEFT] = {"M15 5l-7 7 7 7", 24, 24, 2.4, 0.75, NO},
+    [ICON_RIGHT] = {"M9 5l7 7-7 7", 24, 24, 2.4, 0.75, NO},
+    [ICON_MENU] = {"M4 6.5h16M4 12h16M4 17.5h16", 24, 24, 2.6, 0.5, NO},
+};
+
+// The steering wheel, in a 156-point box: rim, spokes, hub and top mark.
+static const char *const kWheelParts[] = {
+    "M142 78a64 64 0 1 1-128 0a64 64 0 1 1 128 0z", "M19 82h37M100 82h37M78 104v34",
+    "M94 82a16 16 0 1 1-32 0a16 16 0 1 1 32 0z", "M78 10v8",
+};
+static const CGFloat kWheelLock = M_PI / 2;   // a quarter turn is full lock
+
+// SVG arc to a circle arc (rx is used as the radius; the icons draw circles only).
+static void addArcTo(CGMutablePathRef path, const CGAffineTransform *t, CGPoint p0, CGFloat r,
+                     BOOL large, BOOL sweep, CGPoint p1) {
+    const CGFloat x1 = (p0.x - p1.x) / 2, y1 = (p0.y - p1.y) / 2, d2 = x1 * x1 + y1 * y1;
+    if (d2 <= 0) return;
+    if (r * r < d2) r = sqrt(d2);
+    const CGFloat coef = sqrt(fmax(0, (r * r - d2) / d2)) * (large == sweep ? -1 : 1);
+    const CGFloat cx = coef * y1 + (p0.x + p1.x) / 2, cy = -coef * x1 + (p0.y + p1.y) / 2;
+    const CGFloat a0 = atan2(p0.y - cy, p0.x - cx);
+    CGFloat da = atan2(p1.y - cy, p1.x - cx) - a0;
+    if (sweep && da < 0) da += 2 * M_PI;
+    if (!sweep && da > 0) da -= 2 * M_PI;
+    CGPathAddArc(path, t, cx, cy, r, a0, a0 + da, da < 0);
+}
+
+// Reads the SVG path commands the icons use: M L H V C A Z, absolute and relative.
+static void addSVG(CGMutablePathRef path, const char *d, const CGAffineTransform *t) {
+    CGPoint cur = CGPointZero, start = CGPointZero;
+    char cmd = 0;
+    const char *s = d;
+    for (;;) {
+        while (*s == ' ' || *s == ',') s++;
+        if (!*s) break;
+        if (isalpha((unsigned char)*s)) cmd = *s++;
+        const BOOL rel = islower((unsigned char)cmd);
+        double v[7];
+        const int need = strchr("Mm", cmd) || strchr("Ll", cmd) ? 2 : strchr("HhVv", cmd) ? 1 : strchr("Cc", cmd) ? 6
+                       : strchr("Aa", cmd) ? 7 : 0;
+        if (cmd == 'Z' || cmd == 'z') {
+            CGPathCloseSubpath(path);
+            cur = start;
+            cmd = 0;
+            continue;
+        }
+        if (!need) return;
+        for (int i = 0; i < need; i++) {
+            while (*s == ' ' || *s == ',') s++;
+            char *end;
+            v[i] = strtod(s, &end);
+            if (end == s) return;
+            s = end;
+        }
+        const CGFloat ox = rel ? cur.x : 0, oy = rel ? cur.y : 0;
+        switch (cmd) {
+            case 'M': case 'm':
+                cur = start = CGPointMake(ox + v[0], oy + v[1]);
+                CGPathMoveToPoint(path, t, cur.x, cur.y);
+                cmd = rel ? 'l' : 'L';   // more pairs are lines
+                break;
+            case 'L': case 'l': cur = CGPointMake(ox + v[0], oy + v[1]); CGPathAddLineToPoint(path, t, cur.x, cur.y); break;
+            case 'H': case 'h': cur.x = ox + v[0]; CGPathAddLineToPoint(path, t, cur.x, cur.y); break;
+            case 'V': case 'v': cur.y = oy + v[0]; CGPathAddLineToPoint(path, t, cur.x, cur.y); break;
+            case 'C': case 'c':
+                CGPathAddCurveToPoint(path, t, ox + v[0], oy + v[1], ox + v[2], oy + v[3], ox + v[4], oy + v[5]);
+                cur = CGPointMake(ox + v[4], oy + v[5]);
+                break;
+            case 'A': case 'a': {
+                const CGPoint to = CGPointMake(ox + v[5], oy + v[6]);
+                addArcTo(path, t, cur, v[0], v[3] != 0, v[4] != 0, to);
+                cur = to;
+                break;
+            }
+        }
+    }
+}
+
+// An icon's path, drawn into rect (its box scaled to fit).
+static CGPathRef iconPath(int icon, CGRect rect) {
+    const Icon *ic = &kIcons[icon];
+    const CGAffineTransform t = CGAffineTransformMake(rect.size.width / ic->w, 0, 0, rect.size.height / ic->h,
+                                                      rect.origin.x, rect.origin.y);
+    CGMutablePathRef path = CGPathCreateMutable();
+    addSVG(path, ic->d, &t);
+    return path;
+}
 enum { MAX_SLOTS = 24 };
 enum { ROLE_LSTICK = -2, ROLE_RSTICK = -1 };   /* >= 0: a slot index */
 static const CGPoint kDirections[] = {{0, -1}, {1, 0}, {0, 1}, {-1, 0}};
@@ -85,6 +203,16 @@ static const uint16_t kFaceMasks[] = {RGPButtonTriangle, RGPButtonCircle, RGPBut
     CGRect        _menuRect;
     CAShapeLayer* _menuShape;
     CATextLayer*  _menuText;
+    CALayer*      _controls;          /* holds every layer; racing sets its opacity */
+    /* racing */
+    RGPSteeringStyle _steerStyle;
+    RGPSteering   _steerOutput;
+    CGFloat       _unit;
+    BOOL          _tags;
+    CGFloat       _wheelAngle;        /* radians, + is clockwise; a quarter turn is full lock */
+    CGFloat       _wheelGrab;         /* the held touch's last angle, NAN near the hub */
+    CAShapeLayer* _wheelPart[4];      /* rim, spokes, hub, top mark */
+    CAShapeLayer* _steerMark;         /* the slider's centre line */
 #if TARGET_OS_OSX
     PadMenuElement *_accessibleMenu;
 #endif
@@ -113,42 +241,62 @@ static const uint16_t kFaceMasks[] = {RGPButtonTriangle, RGPButtonCircle, RGPBut
     _sticks = YES;
     _map = RGPRacingMapForTitle(nil);
     _roles = [NSMapTable strongToStrongObjectsMapTable];
+    _wheelGrab = NAN;
+    _controls = [CALayer layer];
+    [self.layer addSublayer:_controls];
     for (int i = 0; i < MAX_SLOTS; i++) {
         _shape[i] = [CAShapeLayer layer];
         _shape[i].fillColor = [PadColor colorWithWhite:1 alpha:0.18].CGColor;
         _shape[i].strokeColor = [PadColor colorWithWhite:1 alpha:0.45].CGColor;
         _shape[i].lineWidth = 1.5;
-        [self.layer addSublayer:_shape[i]];
+        [_controls addSublayer:_shape[i]];
         _decor[i] = [CAShapeLayer layer];
         _decor[i].fillColor = [PadColor colorWithWhite:1 alpha:0.75].CGColor;
-        [self.layer addSublayer:_decor[i]];
+        [_controls addSublayer:_decor[i]];
         _text[i] = [CATextLayer layer];
         _text[i].alignmentMode = kCAAlignmentCenter;
         _text[i].foregroundColor = [PadColor colorWithWhite:1 alpha:0.75].CGColor;
         _text[i].contentsScale = scale;
-        [self.layer addSublayer:_text[i]];
+        [_controls addSublayer:_text[i]];
     }
     for (int s = 0; s < 2; s++) {
         _stickBase[s] = [CAShapeLayer layer];
         _stickBase[s].fillColor = [PadColor colorWithWhite:1 alpha:0.08].CGColor;
         _stickBase[s].strokeColor = [PadColor colorWithWhite:1 alpha:0.35].CGColor;
         _stickBase[s].lineWidth = 1.5;
-        [self.layer addSublayer:_stickBase[s]];
+        [_controls addSublayer:_stickBase[s]];
         _stickKnob[s] = [CAShapeLayer layer];
         _stickKnob[s].fillColor = [PadColor colorWithWhite:1 alpha:0.30].CGColor;
-        [self.layer addSublayer:_stickKnob[s]];
+        [_controls addSublayer:_stickKnob[s]];
     }
     _menuShape = [CAShapeLayer layer];
     _menuShape.fillColor = [PadColor colorWithWhite:1 alpha:0.18].CGColor;
     _menuShape.strokeColor = [PadColor colorWithWhite:1 alpha:0.45].CGColor;
     _menuShape.lineWidth = 1.5;
-    [self.layer addSublayer:_menuShape];
+    [_controls addSublayer:_menuShape];
     _menuText = [CATextLayer layer];
     _menuText.string = @"MENU";
     _menuText.alignmentMode = kCAAlignmentCenter;
     _menuText.foregroundColor = [PadColor colorWithWhite:1 alpha:0.75].CGColor;
     _menuText.contentsScale = scale;
-    [self.layer addSublayer:_menuText];
+    [_controls addSublayer:_menuText];
+    for (int k = 0; k < 4; k++) {
+        _wheelPart[k] = [CAShapeLayer layer];
+        _wheelPart[k].lineCap = kCALineCapRound;
+        [_controls addSublayer:_wheelPart[k]];
+    }
+    _wheelPart[0].fillColor = [PadColor colorWithWhite:1 alpha:0.06].CGColor;
+    _wheelPart[0].strokeColor = [PadColor colorWithWhite:1 alpha:0.4].CGColor;
+    _wheelPart[1].fillColor = NULL;
+    _wheelPart[1].strokeColor = [PadColor colorWithWhite:1 alpha:0.3].CGColor;
+    _wheelPart[2].fillColor = [PadColor colorWithWhite:1 alpha:0.3].CGColor;
+    _wheelPart[3].fillColor = NULL;
+    _wheelPart[3].strokeColor = [PadColor colorWithWhite:1 alpha:0.85].CGColor;
+    _steerMark = [CAShapeLayer layer];
+    _steerMark.fillColor = [PadColor colorWithWhite:1 alpha:0.25].CGColor;
+    [_controls addSublayer:_steerMark];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(gameSettingsChanged:)
+                                               name:RGPGameSettingsDidChangeNotification object:nil];
     return self;
 }
 
@@ -158,7 +306,8 @@ static const uint16_t kFaceMasks[] = {RGPButtonTriangle, RGPButtonCircle, RGPBut
      shape:(int)shape slide:(int)slide
 {
     if (_count >= MAX_SLOTS) return -1;
-    _slot[_count] = (Slot){ rect, mask, label, name, name, (uint8_t)shape, 0, (uint8_t)slide };
+    _slot[_count] = (Slot){ rect, CGRectNull, mask, label, name, name, (uint8_t)shape, 0, (uint8_t)slide,
+                            ICON_NONE, TEXT_MAIN, 0, 0 };
     return _count++;
 }
 
@@ -181,14 +330,40 @@ static const char *const kRacingNames[RGPRacingControlCount] = {
     "Accept", "Back",
 };
 
-// A racing control, if this game has it. Returns the slot or -1.
-- (int)addRacing:(RGPRacingControl)control rect:(CGRect)rect shape:(int)shape slide:(int)slide {
-    uint16_t mask = RGPRacingButton(_map, control);
+// The icon for the game's extra button, from its label.
+static int extraIcon(const char *label) {
+    if (!label) return ICON_NONE;
+    if (!strcmp(label, "HORN")) return ICON_HORN;
+    if (!strcmp(label, "SPEED")) return ICON_SPEED;
+    if (!strcmp(label, "TECH")) return ICON_TECH;
+    if (!strcmp(label, "RESET")) return ICON_RESET;
+    return ICON_NONE;
+}
+
+// A racing control, if it presses anything in this game (after the player's
+// remapping). It shows an icon and, with tags on, the button in small letters;
+// with no icon the button is the label. Returns the slot or -1.
+- (int)addRacing:(RGPRacingControl)control rect:(CGRect)rect shape:(int)shape icon:(int)icon text:(int)text
+           slide:(int)slide {
+    const uint16_t mask = RGPRacingButtonForTitle(_map, _titleID, control);
     if (!mask) return -1;
-    int s = [self add:rect mask:mask label:RGPRacingControlLabel(_map, control).UTF8String
+    if (icon == ICON_NONE && shape != SHAPE_PEDAL) text = TEXT_MAIN;
+    const char *tag = RGPButtonTagCString(mask);
+    int s = [self add:rect mask:mask label:(_tags || text == TEXT_MAIN) ? tag : NULL
                  name:kRacingNames[control] shape:shape slide:slide];
-    if (s >= 0 && control == RGPRacingControlExtra && _map->extraLabel) _slot[s].speech = _map->extraLabel;
+    if (s < 0) return -1;
+    _slot[s].icon = (uint8_t)icon;
+    _slot[s].text = (uint8_t)text;
+    if (control == RGPRacingControlExtra && _map->extraLabel) _slot[s].speech = _map->extraLabel;
     return s;
+}
+
+// An icon with no background (Select and Start), drawn in the middle of rect.
+- (void)addBare:(CGRect)rect mask:(uint16_t)mask name:(const char *)name icon:(int)icon {
+    int s = [self add:rect mask:mask label:NULL name:name shape:SHAPE_ROUND slide:SLIDE_NONE];
+    if (s < 0) return;
+    _slot[s].icon = (uint8_t)icon;
+    _slot[s].bare = 1;
 }
 
 #pragma mark - Layout
@@ -214,12 +389,20 @@ static const char *const kRacingNames[RGPRacingControlCount] = {
     _steering = _touchLayout == RGPTouchLayoutRacing;
     _stickOn[0] = _steering || _sticks;
     _stickOn[1] = !_steering && _sticks;
-    if (self.separatePanel) {
-        if (_steering) [self layoutRacingPanel:safe];
-        else [self layoutSeparatePanel:safe];
+    if (_steering) {
+        _steerStyle = RGPRacingSteeringStyleForTitle(_titleID);
+        _steerOutput = RGPRacingSteeringForTitle(_map, _titleID);
+        _tags = RGPRacingTagsForTitle(_titleID);
+        const CGFloat W = CGRectGetWidth(self.bounds), H = CGRectGetHeight(self.bounds);
+        const CGFloat sw = CGRectGetWidth(safe), sh = CGRectGetHeight(safe);
+        const CGFloat base = self.separatePanel ? fmin(60, fmin(sw / 8.9, sh / 6.1))
+                                                : fmin(sw / 12.5, fmax(40.0, fmin(W, H) * 0.085));
+        /* sw / 11: the pedals and the button column beside them stay in the right half */
+        [self layoutRacing:safe unit:fmin(base * RGPRacingSizeForTitle(_titleID), fmin(sw / 11, sh / 8.1))];
+    } else if (self.separatePanel) {
+        [self layoutSeparatePanel:safe];
     } else {
-        if (_steering) [self layoutRacingOverlay:safe];
-        else [self layoutOverlay:safe];
+        [self layoutOverlay:safe];
     }
     if (!CGRectEqualToRect(_previousSafe, safe)) {
         _previousSafe = safe;
@@ -228,59 +411,40 @@ static const char *const kRacingNames[RGPRacingControlCount] = {
 
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
-    for (int i = 0; i < MAX_SLOTS; i++) {
-        const BOOL used = i < _count;
-        _shape[i].hidden = !used || _menuOnly;
-        _decor[i].hidden = !used || _menuOnly || !(_slot[i].arrow || _slot[i].shape == SHAPE_PEDAL);
-        _text[i].hidden = !used || _menuOnly || !_slot[i].label;
-        if (!used) continue;
-        const Slot *slot = &_slot[i];
-        const CGRect r = slot->rect;
-        if (slot->shape == SHAPE_PEDAL) {
-            const CGFloat corner = r.size.width * 0.18;
-            assignPath(_shape[i], CGPathCreateWithRoundedRect(r, corner, corner, NULL));
-            // Grip ribs across the lower part of the pedal.
-            CGMutablePathRef ribs = CGPathCreateMutable();
-            const CGFloat rw = r.size.width * 0.56, rh = MAX(2, r.size.height * 0.025);
-            for (int k = 0; k < 3; k++) {
-                const CGFloat y = CGRectGetMaxY(r) - r.size.height * (0.14 + 0.09 * k);
-                CGPathAddRoundedRect(ribs, NULL, CGRectMake(CGRectGetMidX(r) - rw / 2, y - rh / 2, rw, rh), rh / 2, rh / 2);
-            }
-            assignPath(_decor[i], ribs);
-        } else {
-            assignPath(_shape[i], slot->shape == SHAPE_ROUND ? oval(r) : pill(r));
-        }
-        if (slot->arrow) {
-            CGPoint d = kDirections[slot->arrow - 1];
-            CGFloat x = CGRectGetMidX(r), y = CGRectGetMidY(r), a = r.size.width * 0.22;
-            CGMutablePathRef path = CGPathCreateMutable();
-            CGPathMoveToPoint(path, NULL, x+a*d.x, y+a*d.y);
-            CGPathAddLineToPoint(path, NULL, x-a*(0.65*d.x+d.y), y+a*(d.x-0.65*d.y));
-            CGPathAddLineToPoint(path, NULL, x+a*(d.y-0.65*d.x), y-a*(d.x+0.65*d.y));
-            CGPathCloseSubpath(path);
-            assignPath(_decor[i], path);
-            continue;
-        }
-        NSString *label = [NSString stringWithUTF8String:slot->label];
-        CGFloat fs = slot->shape == SHAPE_ROUND ? r.size.height * 0.45 : r.size.height * 0.42;
-        if (slot->shape == SHAPE_PEDAL) fs = r.size.width * 0.27;
-        // Longer racing labels shrink to fit; the PlayStation labels already do.
-        // A circle is narrower than its box away from the middle, so round
-        // buttons get less of their width.
-        const CGFloat fit = slot->shape == SHAPE_ROUND ? 0.68 : 0.86;
-        fs = fmin(fs, r.size.width * fit / (0.62 * MAX(1, (CGFloat)label.length)));
-        CGFloat y = r.origin.y + (r.size.height - fs * 1.2) / 2;
-        if (slot->shape == SHAPE_PEDAL) y = r.origin.y + r.size.height * 0.2;
-        _text[i].string = label;
-        _text[i].fontSize = fs;
-        _text[i].frame = CGRectMake(r.origin.x, y, r.size.width, fs * 1.25);
+    _controls.frame = self.bounds;
+    _controls.opacity = _steering ? (float)RGPRacingOpacityForTitle(_titleID) : 1;
+    for (int i = 0; i < _count; i++) {
+        if (_steering) [self drawRacingSlot:i];
+        else [self drawSlot:i];
     }
-    assignPath(_menuShape, pill(_menuRect));
-    const CGFloat mfs = _menuRect.size.height * 0.42;
-    _menuText.fontSize = mfs;
-    _menuText.frame = CGRectMake(_menuRect.origin.x, _menuRect.origin.y + (_menuRect.size.height - mfs * 1.2) / 2,
-                                 _menuRect.size.width, mfs * 1.25);
-    for (int s = 0; s < 2; s++) _stickBase[s].hidden = _stickKnob[s].hidden = _menuOnly || !_stickOn[s];
+    if (_steering) {
+        /* the menu is an icon with no background */
+        const CGFloat mw = kIcons[ICON_MENU].size * _unit;
+        assignPath(_menuShape, iconPath(ICON_MENU, centered(CGPointMake(CGRectGetMidX(_menuRect), CGRectGetMidY(_menuRect)), mw, mw)));
+        _menuShape.fillColor = NULL;
+        _menuShape.strokeColor = [PadColor colorWithWhite:1 alpha:0.55].CGColor;
+        _menuShape.lineWidth = kIcons[ICON_MENU].line * mw / kIcons[ICON_MENU].w;
+        _menuShape.lineCap = kCALineCapRound;
+    } else {
+        assignPath(_menuShape, pill(_menuRect));
+        _menuShape.fillColor = [PadColor colorWithWhite:1 alpha:0.18].CGColor;
+        _menuShape.strokeColor = [PadColor colorWithWhite:1 alpha:0.45].CGColor;
+        _menuShape.lineWidth = 1.5;
+        const CGFloat mfs = _menuRect.size.height * 0.42;
+        _menuText.fontSize = mfs;
+        _menuText.frame = CGRectMake(_menuRect.origin.x, _menuRect.origin.y + (_menuRect.size.height - mfs * 1.2) / 2,
+                                     _menuRect.size.width, mfs * 1.25);
+    }
+    for (int s = 0; s < 2; s++) {
+        _stickBase[s].fillColor = [PadColor colorWithWhite:1 alpha:_steering ? 0.14 : 0.08].CGColor;
+        _stickBase[s].strokeColor = _steering ? NULL : [PadColor colorWithWhite:1 alpha:0.35].CGColor;
+        _stickKnob[s].fillColor = [PadColor colorWithWhite:1 alpha:_steering ? 0.55 : 0.30].CGColor;
+    }
+    const CGFloat ws = _stickRadius / 64;   /* the wheel drawing's rim radius is 64 */
+    _wheelPart[0].lineWidth = 9 * ws;
+    _wheelPart[1].lineWidth = 7 * ws;
+    _wheelPart[3].lineWidth = 4 * ws;
+    [self applyHidden];
     [CATransaction commit];
     for (int s = 0; s < 2; s++)
         if (![self stickHeld:s]) { _stickOrigin[s] = _stickPos[s] = _stickHome[s]; }
@@ -290,6 +454,144 @@ static const char *const kRacingNames[RGPRacingControlCount] = {
 #else
     [self updateAccessibility];
 #endif
+}
+
+// A D-pad arrow in a round button.
+static CGPathRef arrowPath(CGRect r, int arrow) {
+    const CGPoint d = kDirections[arrow - 1];
+    const CGFloat x = CGRectGetMidX(r), y = CGRectGetMidY(r), a = r.size.width * 0.22;
+    CGMutablePathRef path = CGPathCreateMutable();
+    CGPathMoveToPoint(path, NULL, x+a*d.x, y+a*d.y);
+    CGPathAddLineToPoint(path, NULL, x-a*(0.65*d.x+d.y), y+a*(d.x-0.65*d.y));
+    CGPathAddLineToPoint(path, NULL, x+a*(d.y-0.65*d.x), y-a*(d.x+0.65*d.y));
+    CGPathCloseSubpath(path);
+    return path;
+}
+
+// The classic look: outlined buttons with their PlayStation label.
+- (void)drawSlot:(int)i {
+    const Slot *slot = &_slot[i];
+    const CGRect r = slot->rect;
+    _shape[i].strokeColor = [PadColor colorWithWhite:1 alpha:0.45].CGColor;
+    _shape[i].lineWidth = 1.5;
+    _decor[i].fillColor = [PadColor colorWithWhite:1 alpha:0.75].CGColor;
+    _decor[i].strokeColor = NULL;
+    _text[i].font = NULL;
+    _text[i].foregroundColor = [PadColor colorWithWhite:1 alpha:0.75].CGColor;
+    assignPath(_shape[i], slot->shape == SHAPE_ROUND ? oval(r) : pill(r));
+    if (slot->arrow) {
+        assignPath(_decor[i], arrowPath(r, slot->arrow));
+        return;
+    }
+    if (!slot->label) return;
+    NSString *label = [NSString stringWithUTF8String:slot->label];
+    CGFloat fs = slot->shape == SHAPE_ROUND ? r.size.height * 0.45 : r.size.height * 0.42;
+    // A circle is narrower than its box away from the middle, so round
+    // buttons get less of their width.
+    const CGFloat fit = slot->shape == SHAPE_ROUND ? 0.68 : 0.86;
+    fs = fmin(fs, r.size.width * fit / (0.62 * MAX(1, (CGFloat)label.length)));
+    _text[i].string = label;
+    _text[i].fontSize = fs;
+    _text[i].frame = CGRectMake(r.origin.x, r.origin.y + (r.size.height - fs * 1.2) / 2, r.size.width, fs * 1.25);
+}
+
+// The racing look: a soft background, no border, an icon and the button's
+// tag in small letters.
+- (void)drawRacingSlot:(int)i {
+    const Slot *slot = &_slot[i];
+    const CGRect r = slot->rect;
+    const CGFloat u = _unit;
+    CAShapeLayer *decor = _decor[i];
+    CATextLayer *text = _text[i];
+    _shape[i].lineWidth = 0;
+    _shape[i].strokeColor = NULL;
+    const CGFloat corner = slot->shape == SHAPE_PEDAL ? 0.22 * r.size.width : 0.3 * r.size.height;
+    assignPath(_shape[i], slot->shape == SHAPE_PEDAL || slot->shape == SHAPE_KEY
+                              ? CGPathCreateWithRoundedRect(r, corner, corner, NULL) : oval(r));
+    decor.strokeColor = NULL;
+    decor.fillColor = [PadColor colorWithWhite:1 alpha:0.75].CGColor;
+    decor.lineCap = kCALineCapRound;
+    decor.lineJoin = kCALineJoinRound;
+    if (slot->arrow) {
+        assignPath(decor, arrowPath(r, slot->arrow));
+    } else if (slot->shape == SHAPE_PEDAL) {
+        /* grip ribs */
+        CGMutablePathRef ribs = CGPathCreateMutable();
+        const CGFloat x = r.origin.x + 0.3 * u, w = r.size.width - 0.6 * u, h = 0.075 * u;
+        for (CGFloat y = r.origin.y + 0.8 * u; y + h <= CGRectGetMaxY(r) - 0.3 * u; y += 0.375 * u)
+            CGPathAddRect(ribs, NULL, CGRectMake(x, y, w, h));
+        assignPath(decor, ribs);
+        decor.fillColor = [PadColor colorWithWhite:1 alpha:0.3].CGColor;
+    }
+
+    NSString *label = slot->label ? [NSString stringWithUTF8String:slot->label] : nil;
+    const Icon *ic = &kIcons[slot->icon];
+    const CGFloat iw = ic->size * u, ih = slot->icon ? iw * ic->h / ic->w : 0;
+    CGFloat fs = 0.24 * u;
+    CGFloat alpha = 0.75;
+    CGRect iconRect = centered(CGPointMake(CGRectGetMidX(r), CGRectGetMidY(r)), iw, ih);
+    CGRect textRect = CGRectNull;
+    switch (label ? slot->text : -1) {
+        case TEXT_TOP:   /* pedals: the tag near the top */
+            fs = 0.275 * u;
+            alpha = 0.8;
+            textRect = CGRectMake(r.origin.x, r.origin.y + 0.225 * u - 0.1 * fs, r.size.width, fs * 1.25);
+            break;
+        case TEXT_UNDER: {   /* the icon with the tag under it */
+            const CGFloat gap = 0.025 * u, top = CGRectGetMidY(r) - (ih + gap + fs) / 2;
+            iconRect.origin.y = top;
+            textRect = CGRectMake(r.origin.x, top + ih + gap - 0.1 * fs, r.size.width, fs * 1.25);
+            break;
+        }
+        case TEXT_RIGHT: {   /* paddles: the icon and the tag in a row */
+            const CGFloat gap = 0.2 * u;
+            const CGFloat tw = ceil([label sizeWithAttributes:@{NSFontAttributeName: [PadFont boldSystemFontOfSize:fs]}].width);
+            const CGFloat left = CGRectGetMidX(r) - (iw + gap + tw) / 2;
+            iconRect.origin.x = left;
+            textRect = CGRectMake(left + iw + gap, CGRectGetMidY(r) - fs * 0.6, tw + 2, fs * 1.25);
+            break;
+        }
+        case TEXT_MAIN:   /* the button's own symbol, large */
+            fs = fmin(r.size.height * 0.45, r.size.width * 0.68 / (0.62 * MAX(1, (CGFloat)label.length)));
+            alpha = 0.9;
+            textRect = CGRectMake(r.origin.x, CGRectGetMidY(r) - fs * 0.6, r.size.width, fs * 1.25);
+            break;
+    }
+    if (slot->icon) {
+        assignPath(decor, iconPath(slot->icon, iconRect));
+        if (ic->fill) {
+            decor.fillColor = [PadColor colorWithWhite:1 alpha:0.55].CGColor;
+        } else {
+            decor.fillColor = NULL;
+            decor.strokeColor = [PadColor colorWithWhite:1 alpha:0.9].CGColor;
+            decor.lineWidth = ic->line * iw / ic->w;
+        }
+    }
+    if (!CGRectIsNull(textRect)) {
+        text.string = label;
+        text.font = (__bridge CFTypeRef)[PadFont boldSystemFontOfSize:fs];
+        text.fontSize = fs;
+        text.foregroundColor = [PadColor colorWithWhite:1 alpha:alpha].CGColor;
+        text.frame = textRect;
+    }
+}
+
+// Shows the layers the current layout uses; only the menu in menu-only mode.
+- (void)applyHidden {
+    const BOOL off = _menuOnly;
+    for (int i = 0; i < MAX_SLOTS; i++) {
+        const BOOL used = i < _count && !off;
+        const Slot *slot = &_slot[i];
+        _shape[i].hidden = !used;
+        _decor[i].hidden = !used || !(slot->arrow || slot->shape == SHAPE_PEDAL || (_steering && slot->icon));
+        _text[i].hidden = !used || !slot->label;
+    }
+    const BOOL wheel = _steering && _steerStyle == RGPSteeringStyleWheel;
+    for (int s = 0; s < 2; s++)
+        _stickBase[s].hidden = _stickKnob[s].hidden = off || !_stickOn[s] || (s == 0 && wheel);
+    for (int k = 0; k < 4; k++) _wheelPart[k].hidden = off || !wheel;
+    _steerMark.hidden = off || !(_steering && _steerStyle == RGPSteeringStyleSlider);
+    _menuText.hidden = _steering;
 }
 
 // Landscape: the controls overlay the game. PlayStation puts the D-pad above
@@ -391,93 +693,127 @@ static const char *const kRacingNames[RGPRacingControlCount] = {
     [self add:centered(r3, 0.70*u, 0.70*u) mask:RGPButtonR3 label:"R3" name:"R3" shape:SHAPE_ROUND slide:SLIDE_NONE];
 }
 
-// Racing, landscape: steering bar bottom left, pedals bottom right, the
-// game's extra controls along the top and above the pedals, and a small D-pad
-// with accept and back for menus.
-- (void)layoutRacingOverlay:(CGRect)safe {
-    const CGFloat W = self.bounds.size.width, H = self.bounds.size.height;
-    const CGFloat u = fmin(CGRectGetWidth(safe) / 12.5, fmax(40.0, fmin(W, H) * 0.085));
+// Accept and back sit with the menu D-pad; a held touch slides between them.
+static BOOL menuButtonFor(RGPRacingControl control) {
+    return control == RGPRacingControlAccept || control == RGPRacingControlBack;
+}
+
+// Racing (layout A). Steering bottom left; a long accelerator and a short brake
+// bottom right with nitro and e-brake over them; small round buttons in a
+// column beside the brake; gear paddles in the top corners; Select, the menu
+// and Start in the top middle; a small D-pad for menus at the top left. Shape
+// buttons only ever go on the right. u is the layout unit (40 points on a phone).
+- (void)layoutRacing:(CGRect)safe unit:(CGFloat)u {
+    _unit = u;
     const CGFloat L = CGRectGetMinX(safe) + 0.3 * u, R = CGRectGetMaxX(safe) - 0.3 * u;
     const CGFloat T = CGRectGetMinY(safe) + 0.3 * u, B = CGRectGetMaxY(safe) - 0.3 * u;
+    const CGFloat M = CGRectGetMidX(safe);
 
-    const CGRect gas = CGRectMake(R - 1.7 * u, B - 3.0 * u, 1.7 * u, 3.0 * u);
-    const CGRect brake = CGRectMake(CGRectGetMinX(gas) - 0.35 * u - 1.7 * u, B - 2.2 * u, 1.7 * u, 2.2 * u);
-    [self addRacing:RGPRacingControlGas rect:gas shape:SHAPE_PEDAL slide:SLIDE_PEDALS];
-    [self addRacing:RGPRacingControlBrake rect:brake shape:SHAPE_PEDAL slide:SLIDE_PEDALS];
-    const CGFloat bu = 1.2 * u;
-    [self addRacing:RGPRacingControlNitro rect:centered(CGPointMake(CGRectGetMidX(gas), CGRectGetMinY(gas) - 0.3 * u - bu / 2), bu, bu)
-              shape:SHAPE_ROUND slide:SLIDE_PEDALS];
-    [self addRacing:RGPRacingControlHandbrake rect:centered(CGPointMake(CGRectGetMidX(brake), CGRectGetMinY(brake) - 0.3 * u - bu / 2), bu, bu)
-              shape:SHAPE_ROUND slide:SLIDE_PEDALS];
-    [self addRacing:RGPRacingControlExtra rect:centered(CGPointMake(CGRectGetMinX(brake) - 0.95 * u, B - 1.9 * u), u, u)
-              shape:SHAPE_ROUND slide:SLIDE_NONE];
+    /* pedals, with nitro over the accelerator and the e-brake over the brake */
+    const CGRect gas = CGRectMake(R - 1.6 * u, B - 4.5 * u, 1.6 * u, 4.5 * u);
+    const CGRect brake = CGRectMake(CGRectGetMinX(gas) - 0.26 * u - 1.6 * u, B - 2.8 * u, 1.6 * u, 2.8 * u);
+    [self addRacing:RGPRacingControlGas rect:gas shape:SHAPE_PEDAL icon:ICON_NONE text:TEXT_TOP slide:SLIDE_PEDALS];
+    [self addRacing:RGPRacingControlBrake rect:brake shape:SHAPE_PEDAL icon:ICON_NONE text:TEXT_TOP slide:SLIDE_PEDALS];
+    const CGFloat bd = 1.25 * u;
+    [self addRacing:RGPRacingControlNitro
+               rect:centered(CGPointMake(CGRectGetMidX(gas), CGRectGetMinY(gas) - 0.35 * u - bd / 2), bd, bd)
+              shape:SHAPE_ROUND icon:ICON_NITRO text:TEXT_UNDER slide:SLIDE_PEDALS];
+    [self addRacing:RGPRacingControlHandbrake
+               rect:centered(CGPointMake(CGRectGetMidX(brake), CGRectGetMinY(brake) - 0.35 * u - bd / 2), bd, bd)
+              shape:SHAPE_ROUND icon:ICON_EBRAKE text:TEXT_UNDER slide:SLIDE_PEDALS];
 
-    /* top row: camera and look back on the left, gears on the right */
-    const CGFloat sw = 1.7 * u, sh = 0.75 * u;
-    [self addRacing:RGPRacingControlCamera rect:CGRectMake(L, T, sw, sh) shape:SHAPE_PILL slide:SLIDE_NONE];
-    [self addRacing:RGPRacingControlLookBack rect:CGRectMake(L + sw + 0.3 * u, T, sw, sh) shape:SHAPE_PILL slide:SLIDE_NONE];
-    [self addRacing:RGPRacingControlGearDown rect:CGRectMake(R - 2 * sw - 0.3 * u, T, sw, sh) shape:SHAPE_PILL slide:SLIDE_NONE];
-    [self addRacing:RGPRacingControlGearUp rect:CGRectMake(R - sw, T, sw, sh) shape:SHAPE_PILL slide:SLIDE_NONE];
-    const CGFloat ph = 0.55 * u;
-    [self addRacing:RGPRacingControlPause rect:CGRectMake(W / 2 - 0.8 * u, T, 1.6 * u, ph) shape:SHAPE_PILL slide:SLIDE_NONE];
-    _menuRect = CGRectMake(W / 2 - 0.6 * u, T + ph + 0.3 * u, 1.2 * u, 0.5 * u);
+    /* gear paddles in the top corners; a shape button never goes on the left,
+       so gear down moves to the column if the player maps it to one */
+    const uint16_t shapes = RGPButtonCross | RGPButtonCircle | RGPButtonSquare | RGPButtonTriangle;
+    const BOOL gearDownLeft = !(RGPRacingButtonForTitle(_map, _titleID, RGPRacingControlGearDown) & shapes);
+    const CGFloat pw = 2.7 * u, ph = 1.0 * u;
+    if (gearDownLeft)
+        [self addRacing:RGPRacingControlGearDown rect:CGRectMake(L, T, pw, ph) shape:SHAPE_KEY icon:ICON_MINUS
+                   text:TEXT_RIGHT slide:SLIDE_NONE];
+    [self addRacing:RGPRacingControlGearUp rect:CGRectMake(R - pw, T, pw, ph) shape:SHAPE_KEY icon:ICON_PLUS
+               text:TEXT_RIGHT slide:SLIDE_NONE];
 
-    /* menus: a small D-pad with accept and back */
-    const CGFloat du = 0.6 * u;
-    const CGPoint dc = CGPointMake(L + 0.3 * u + 1.5 * du, T + sh + 0.4 * u + 1.5 * du);
-    [self addDPad:dc step:du size:du];
-    [self addRacing:RGPRacingControlAccept rect:centered(CGPointMake(dc.x + 2.3 * u, dc.y + 0.5 * u), 0.75 * u, 0.75 * u)
-              shape:SHAPE_ROUND slide:SLIDE_PAD];
-    [self addRacing:RGPRacingControlBack rect:centered(CGPointMake(dc.x + 3.2 * u, dc.y - 0.35 * u), 0.75 * u, 0.75 * u)
-              shape:SHAPE_ROUND slide:SLIDE_PAD];
+    /* Select, menu and Start: always there, top middle */
+    const CGFloat tb = 1.1 * u, ty = T + 0.3 * u;
+    [self addBare:centered(CGPointMake(M - 1.25 * u, ty), tb, tb) mask:RGPButtonSelect name:"Select" icon:ICON_SELECT];
+    _menuRect = centered(CGPointMake(M, ty), tb, tb);
+    [self addBare:centered(CGPointMake(M + 1.25 * u, ty), tb, tb) mask:RGPButtonStart name:"Start" icon:ICON_START];
 
-    _stickRadius = 1.7 * u;
-    _stickHome[0] = CGPointMake(L + _stickRadius + 0.6 * u, B - 0.7 * u);
+    /* the rest in a column beside the brake, bottom up; extra, accept and back
+       only when no other control already presses their button. The column
+       wraps to the left before it reaches the top row. */
+    const CGFloat sd = 1.0 * u, step = 1.4 * u;
+    CGPoint c = CGPointMake(CGRectGetMinX(brake) - 1.05 * u, B - 1.0 * u);
+    const RGPRacingControl column[] = {
+        RGPRacingControlCamera, RGPRacingControlLookBack, RGPRacingControlGearDown, RGPRacingControlExtra,
+        RGPRacingControlAccept, RGPRacingControlBack,
+    };
+    BOOL dpadAdded = NO;
+    for (size_t k = 0; k < sizeof column / sizeof column[0]; k++) {
+        const RGPRacingControl control = column[k];
+        if (control == RGPRacingControlAccept && !dpadAdded) {
+            /* menus: a small D-pad at the top left, under gear down */
+            const CGFloat du = 0.6 * u;
+            [self addDPad:CGPointMake(L + 1.5 * du, T + 1.4 * u + 1.5 * du) step:du size:du];
+            dpadAdded = YES;
+        }
+        if (control == RGPRacingControlGearDown && gearDownLeft) continue;
+        const uint16_t mask = RGPRacingButtonForTitle(_map, _titleID, control);
+        if (!mask) continue;
+        if ((control == RGPRacingControlExtra || menuButtonFor(control)) && [self showsMask:mask]) continue;
+        if (c.y - sd / 2 < T + ph + 0.25 * u) c = CGPointMake(c.x - step, B - 1.0 * u);
+        const BOOL menuButton = menuButtonFor(control);
+        const int icon = control == RGPRacingControlCamera ? ICON_CAMERA
+                       : control == RGPRacingControlLookBack ? ICON_LOOK
+                       : control == RGPRacingControlGearDown ? ICON_MINUS
+                       : control == RGPRacingControlExtra ? extraIcon(_map->extraLabel) : ICON_NONE;
+        [self addRacing:control rect:centered(c, sd, sd) shape:SHAPE_ROUND icon:icon
+                   text:menuButton || icon == ICON_NONE ? TEXT_MAIN : TEXT_UNDER
+                  slide:menuButton ? SLIDE_PAD : SLIDE_NONE];
+        c.y -= step;
+    }
+
+    /* steering, bottom left, within the left half */
+    const CGFloat room = M - 0.15 * u - L;
+    _stickOn[0] = _steerStyle != RGPSteeringStyleArrows;
+    switch (_steerStyle) {
+        case RGPSteeringStyleSlider:
+            _stickRadius = fmin(2.5 * u, room / 2.5);   /* the track is 2.5 r wide */
+            _stickHome[0] = CGPointMake(L + 1.25 * _stickRadius, B - 1.1 * u);
+            break;
+        case RGPSteeringStyleWheel:
+            _stickRadius = 1.6 * u;
+            _stickHome[0] = CGPointMake(L + 2.0 * u, B - 2.25 * u);
+            break;
+        case RGPSteeringStyleArrows: {
+            const CGFloat ah = 1.5 * u, gap = 0.35 * u, aw = fmin(2.5 * u, (room - gap) / 2);
+            for (int k = 0; k < 2; k++) {
+                const CGRect r = CGRectMake(L + k * (aw + gap), B - 0.3 * u - ah, aw, ah);
+                int s = [self add:r mask:0 label:NULL name:k ? "Steer right" : "Steer left" shape:SHAPE_KEY
+                            slide:SLIDE_STEER];
+                if (s < 0) continue;
+                _slot[s].icon = k ? ICON_RIGHT : ICON_LEFT;
+                _slot[s].steer = k ? 1 : -1;
+                /* a tall touch area: thumbs land high */
+                _slot[s].hit = CGRectMake(r.origin.x, CGRectGetMinY(r) - 0.95 * u, aw, CGRectGetMaxY(safe) - CGRectGetMinY(r) + 0.95 * u);
+            }
+            _stickRadius = 1.7 * u;
+            _stickHome[0] = CGPointMake(L + 1.9 * u, B - 2.05 * u);
+            break;
+        }
+        default:
+            _stickRadius = 1.7 * u;
+            _stickHome[0] = CGPointMake(L + 1.9 * u, B - 2.05 * u);
+            break;
+    }
     _stickHome[1] = _stickHome[0];
 }
 
-// Racing on a separate controller panel (portrait or a folded display).
-- (void)layoutRacingPanel:(CGRect)safe {
-    CGFloat w = CGRectGetWidth(safe), h = CGRectGetHeight(safe);
-    CGFloat u = MIN(60, MIN(w/8.9, h/6.1));
-    CGFloat left = CGRectGetMinX(safe), top = CGRectGetMinY(safe), middle = CGRectGetMidX(safe);
-    CGFloat right = CGRectGetMaxX(safe), bottom = CGRectGetMaxY(safe);
-    CGFloat inset = MIN(18, u*0.25), sw = u*1.36, sh = u*0.78;
-    CGFloat xRight = right-w*0.235;
-
-    CGRect gas = CGRectMake(right-inset-1.5*u, bottom-inset-2.8*u, 1.5*u, 2.8*u);
-    CGRect brake = CGRectMake(CGRectGetMinX(gas)-0.3*u-1.5*u, bottom-inset-2.0*u, 1.5*u, 2.0*u);
-    [self addRacing:RGPRacingControlGas rect:gas shape:SHAPE_PEDAL slide:SLIDE_PEDALS];
-    [self addRacing:RGPRacingControlBrake rect:brake shape:SHAPE_PEDAL slide:SLIDE_PEDALS];
-    CGFloat bu = 1.1*u;
-    [self addRacing:RGPRacingControlNitro rect:centered(CGPointMake(CGRectGetMidX(gas), CGRectGetMinY(gas)-0.25*u-bu/2), bu, bu)
-              shape:SHAPE_ROUND slide:SLIDE_PEDALS];
-    [self addRacing:RGPRacingControlHandbrake rect:centered(CGPointMake(CGRectGetMidX(brake), CGRectGetMinY(brake)-0.25*u-bu/2), bu, bu)
-              shape:SHAPE_ROUND slide:SLIDE_PEDALS];
-    CGFloat my = top+h*0.36;
-    [self addRacing:RGPRacingControlExtra rect:centered(CGPointMake(xRight-0.6*u, my), 0.95*u, 0.95*u)
-              shape:SHAPE_ROUND slide:SLIDE_NONE];
-
-    CGRect cam = CGRectMake(left+inset, top+inset, sw, sh), up = CGRectMake(right-inset-sw, top+inset, sw, sh);
-    [self addRacing:RGPRacingControlCamera rect:cam shape:SHAPE_PILL slide:SLIDE_NONE];
-    [self addRacing:RGPRacingControlLookBack rect:CGRectOffset(cam, sw+0.16*u, 0) shape:SHAPE_PILL slide:SLIDE_NONE];
-    [self addRacing:RGPRacingControlGearDown rect:CGRectOffset(up, -sw-0.16*u, 0) shape:SHAPE_PILL slide:SLIDE_NONE];
-    [self addRacing:RGPRacingControlGearUp rect:up shape:SHAPE_PILL slide:SLIDE_NONE];
-    _menuRect = centered(CGPointMake(middle, top+inset+sh/2), 1.40*u, 0.65*u);
-    [self addRacing:RGPRacingControlPause rect:centered(CGPointMake(middle, top+inset+sh+0.55*u), 1.55*u, 0.64*u)
-              shape:SHAPE_PILL slide:SLIDE_NONE];
-
-    CGFloat du = 0.8*u;
-    CGPoint dc = CGPointMake(left+inset+1.5*du, my);
-    [self addDPad:dc step:du size:du];
-    [self addRacing:RGPRacingControlAccept rect:centered(CGPointMake(dc.x+2.1*u, dc.y+0.45*u), du, du)
-              shape:SHAPE_ROUND slide:SLIDE_PAD];
-    [self addRacing:RGPRacingControlBack rect:centered(CGPointMake(dc.x+2.9*u, dc.y-0.45*u), du, du)
-              shape:SHAPE_ROUND slide:SLIDE_PAD];
-
-    _stickRadius = 1.6*u;
-    _stickHome[0] = CGPointMake(left+inset+_stickRadius+0.5*u, bottom-inset-0.6*u);
-    _stickHome[1] = _stickHome[0];
+// Does a slot already press this button?
+- (BOOL)showsMask:(uint16_t)mask {
+    uint16_t shown = 0;
+    for (int i = 0; i < _count; i++) shown |= _slot[i].mask;
+    return (shown & mask) == mask;
 }
 
 - (void)relayout {
@@ -526,8 +862,20 @@ static const char *const kRacingNames[RGPRacingControlCount] = {
     if (_followsSavedLayout) [self showLayout:RGPTouchLayoutForTitle(_titleID)];
 }
 
+// A racing setting changed (steering, size, opacity, tags or a button).
+- (void)gameSettingsChanged:(NSNotification *)note {
+    NSString *key = note.userInfo[RGPGameSettingKeyInfo];
+    if (key && ![key hasPrefix:@"RGPRacing"]) return;
+    if (!NSThread.isMainThread) {
+        __weak RGPControllerView *weakSelf = self;
+        dispatch_async(dispatch_get_main_queue(), ^{ [weakSelf relayout]; });
+        return;
+    }
+    if (_touchLayout == RGPTouchLayoutRacing) [self relayout];
+}
+
 - (void)dealloc {
-    [NSNotificationCenter.defaultCenter removeObserver:self name:RGPTouchLayoutDidChangeNotification object:nil];
+    [NSNotificationCenter.defaultCenter removeObserver:self];
 }
 
 - (void)setSticks:(BOOL)sticks {
@@ -551,8 +899,23 @@ static const char *const kRacingNames[RGPRacingControlCount] = {
 #endif
     if ([name isEqualToString:@"Menu"]) return _menuRect;
     const CGFloat r = _stickRadius;
-    if ([name isEqualToString:@"Steering"])
-        return _steering ? CGRectMake(_stickHome[0].x - r * 1.32, _stickHome[0].y - r * 0.32, r * 2.64, r * 0.64) : CGRectNull;
+    if ([name isEqualToString:@"Steering"]) {
+        if (!_steering) return CGRectNull;
+        const CGPoint h = _stickHome[0];
+        switch (_steerStyle) {
+            case RGPSteeringStyleSlider: {
+                const CGFloat kr = 0.25 * r;
+                return CGRectMake(h.x - r - kr, h.y - 0.7 * _unit, 2 * (r + kr), 1.4 * _unit);
+            }
+            case RGPSteeringStyleArrows: {
+                CGRect both = CGRectNull;
+                for (int i = 0; i < _count; i++) if (_slot[i].steer) both = CGRectUnion(both, _slot[i].rect);
+                return both;
+            }
+            default:
+                return CGRectMake(h.x - r, h.y - r, 2 * r, 2 * r);
+        }
+    }
     for (int s = 0; s < 2; s++)
         if (!_steering && _stickOn[s] && [name isEqualToString:s ? @"RightStick" : @"LeftStick"])
             return CGRectMake(_stickHome[s].x - r, _stickHome[s].y - r, 2 * r, 2 * r);
@@ -564,6 +927,16 @@ static const char *const kRacingNames[RGPRacingControlCount] = {
 
 #pragma mark - Touches
 
+- (BOOL)wheel { return _steering && _steerStyle == RGPSteeringStyleWheel; }
+
+// The angle of p around the wheel's centre (+ is clockwise), or NAN near the
+// hub, where small moves would spin it.
+- (CGFloat)wheelAngleAt:(CGPoint)p {
+    const CGFloat dx = p.x - _stickHome[0].x, dy = p.y - _stickHome[0].y;
+    if (dx * dx + dy * dy < 0.35 * 0.35 * _stickRadius * _stickRadius) return NAN;
+    return atan2(dy, dx);   /* y grows downwards here, macOS included */
+}
+
 - (BOOL)stickHeld:(int)s
 {
     for (id t in _roles) if ([[_roles objectForKey:t] intValue] == (s ? ROLE_RSTICK : ROLE_LSTICK)) return YES;
@@ -574,7 +947,8 @@ static const char *const kRacingNames[RGPRacingControlCount] = {
 {
     int best = -1; CGFloat bestd = 1e9;
     for (int i = 0; i < _count; i++) {
-        const CGRect r = CGRectInset(_slot[i].rect, -0.18 * _slot[i].rect.size.width, -0.18 * _slot[i].rect.size.height);
+        const CGRect r = !CGRectIsNull(_slot[i].hit) ? _slot[i].hit
+                       : CGRectInset(_slot[i].rect, -0.18 * _slot[i].rect.size.width, -0.18 * _slot[i].rect.size.height);
         if (!CGRectContainsPoint(r, p)) continue;
         const CGFloat dx = p.x - CGRectGetMidX(r), dy = p.y - CGRectGetMidY(r), d = dx * dx + dy * dy;
         if (d < bestd) { bestd = d; best = i; }
@@ -594,7 +968,8 @@ static const char *const kRacingNames[RGPRacingControlCount] = {
         int stick = p.x < CGRectGetMidX(self.bounds) ? 0 : 1;
         if (!_stickOn[stick] || (_steering && stick) || [self stickHeld:stick]) return;
         role = stick ? ROLE_RSTICK : ROLE_LSTICK;
-        _stickOrigin[stick] = _stickPos[stick] = p;
+        if ([self wheel]) _wheelGrab = [self wheelAngleAt:p];
+        else _stickOrigin[stick] = _stickPos[stick] = p;
     }
     [_roles setObject:@(role) forKey:contact];
 }
@@ -603,7 +978,16 @@ static const char *const kRacingNames[RGPRacingControlCount] = {
     NSNumber *role = [_roles objectForKey:contact];
     if (!role) return;
     const int held = role.intValue;
-    if (held < 0) {
+    if (held == ROLE_LSTICK && [self wheel]) {
+        const CGFloat a = [self wheelAngleAt:p];
+        if (!isnan(a) && !isnan(_wheelGrab)) {
+            CGFloat da = a - _wheelGrab;
+            if (da > M_PI) da -= 2 * M_PI;
+            if (da < -M_PI) da += 2 * M_PI;
+            _wheelAngle = fmax(-kWheelLock, fmin(kWheelLock, _wheelAngle + da));
+        }
+        _wheelGrab = a;
+    } else if (held < 0) {
         const int stick = held == ROLE_RSTICK;
         _stickPos[stick] = _steering ? CGPointMake(p.x, _stickOrigin[stick].y) : p;
     } else if (_slot[held].slide != SLIDE_NONE) {
@@ -617,6 +1001,7 @@ static const char *const kRacingNames[RGPRacingControlCount] = {
     if (role && role.intValue < 0) {
         int stick = role.intValue == ROLE_RSTICK;
         _stickOrigin[stick] = _stickPos[stick] = _stickHome[stick];
+        if (!stick) { _wheelAngle = 0; _wheelGrab = NAN; }   /* the wheel springs back */
     }
     [_roles removeObjectForKey:contact];
 }
@@ -669,7 +1054,14 @@ static int16_t stick_axis(CGFloat delta, CGFloat radius) {
     }
     if (_steering) {
         ax[1] = ax[2] = ax[3] = 0;
-        if (_map->steering == RGPSteeringDPad) {   /* a third of the way over presses the D-pad */
+        if (_steerStyle == RGPSteeringStyleWheel) {
+            ax[0] = (int16_t)lround(fmax(-1, fmin(1, _wheelAngle / kWheelLock)) * INT16_MAX);
+        } else if (_steerStyle == RGPSteeringStyleArrows) {
+            int steer = 0;   /* both held: straight on */
+            for (int i = 0; i < _count; i++) if (pressed & (1u << i)) steer += _slot[i].steer;
+            ax[0] = (int16_t)(MAX(-1, MIN(1, steer)) * INT16_MAX);
+        }
+        if (_steerOutput == RGPSteeringDPad) {   /* a third of the way over presses the D-pad */
             if (ax[0] <= -INT16_MAX / 3) btn |= RGPButtonLeft;
             if (ax[0] >= INT16_MAX / 3) btn |= RGPButtonRight;
             ax[0] = 0;
@@ -684,18 +1076,34 @@ static int16_t stick_axis(CGFloat delta, CGFloat radius) {
 {
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
-    for (int i = 0; i < _count; i++)
-        _shape[i].fillColor = [PadColor colorWithWhite:1 alpha:(_shown & (1u << i)) ? 0.55 : 0.18].CGColor;
+    for (int i = 0; i < _count; i++) {
+        const BOOL down = (_shown & (1u << i)) != 0;
+        const CGFloat alpha = !_steering ? (down ? 0.55 : 0.18) : down ? (_slot[i].bare ? 0.2 : 0.4) : _slot[i].bare ? 0 : 0.14;
+        _shape[i].fillColor = [PadColor colorWithWhite:1 alpha:alpha].CGColor;
+    }
     for (int s = 0; s < 2; s++) {
         const CGPoint o = _stickOrigin[s], k = _stickPos[s];
         const CGFloat r = _stickRadius;
-        if (_steering && s == 0) {   /* a horizontal bar with a round grip */
-            const CGFloat kr = r * 0.32;
-            assignPath(_stickBase[s], pill(CGRectMake(o.x - r - kr, o.y - kr, 2 * (r + kr), 2 * kr)));
-            assignPath(_stickKnob[s], oval(CGRectMake(k.x - kr, k.y - kr, 2 * kr, 2 * kr)));
+        if (_steering && s == 0 && _steerStyle == RGPSteeringStyleSlider) {   /* a bar with a round grip */
+            const CGFloat kr = r * 0.25, th = 1.4 * _unit;
+            assignPath(_stickBase[s], pill(CGRectMake(o.x - r - kr, o.y - th / 2, 2 * (r + kr), th)));
+            assignPath(_stickKnob[s], oval(CGRectMake(k.x - kr, o.y - kr, 2 * kr, 2 * kr)));
+            assignPath(_steerMark, CGPathCreateWithRect(centered(o, fmax(2, 0.05 * _unit), 0.8 * _unit), NULL));
             continue;
         }
-        const CGFloat kr = r * 0.45;
+        if (_steering && s == 0 && _steerStyle == RGPSteeringStyleWheel) {
+            CGAffineTransform t = CGAffineTransformMakeTranslation(_stickHome[0].x, _stickHome[0].y);
+            t = CGAffineTransformRotate(t, _wheelAngle);
+            t = CGAffineTransformScale(t, r / 64, r / 64);
+            t = CGAffineTransformTranslate(t, -78, -78);
+            for (int part = 0; part < 4; part++) {
+                CGMutablePathRef path = CGPathCreateMutable();
+                addSVG(path, kWheelParts[part], &t);
+                assignPath(_wheelPart[part], path);
+            }
+            continue;
+        }
+        const CGFloat kr = r * (_steering ? 0.43 : 0.45);
         assignPath(_stickBase[s], oval(CGRectMake(o.x - r, o.y - r, 2 * r, 2 * r)));
         assignPath(_stickKnob[s], oval(CGRectMake(k.x - kr, k.y - kr, 2 * kr, 2 * kr)));
     }
@@ -705,6 +1113,8 @@ static int16_t stick_axis(CGFloat delta, CGFloat radius) {
 - (void)resetTouches {
     [_roles removeAllObjects];
     _accessibilitySlots = 0;
+    _wheelAngle = 0;
+    _wheelGrab = NAN;
     for (int s = 0; s < 2; s++) _stickOrigin[s] = _stickPos[s] = _stickHome[s];
     [self publish];
 }
@@ -713,13 +1123,10 @@ static int16_t stick_axis(CGFloat delta, CGFloat radius) {
     if (_menuOnly == menuOnly) return;
     _menuOnly = menuOnly;
     [self resetTouches];
-    for (int i = 0; i < MAX_SLOTS; i++) {
-        const BOOL used = i < _count;
-        _shape[i].hidden = !used || menuOnly;
-        _decor[i].hidden = !used || menuOnly || !(_slot[i].arrow || _slot[i].shape == SHAPE_PEDAL);
-        _text[i].hidden = !used || menuOnly || !_slot[i].label;
-    }
-    for (int s = 0; s < 2; s++) _stickBase[s].hidden = _stickKnob[s].hidden = menuOnly || !_stickOn[s];
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    [self applyHidden];
+    [CATransaction commit];
 #if !TARGET_OS_OSX
     [self updateAccessibility];
 #endif

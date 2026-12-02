@@ -74,6 +74,37 @@ FOUNDATION_EXPORT const RGPRacingMap *RGPRacingMapForTitle(NSString *_Nullable t
 FOUNDATION_EXPORT const RGPRacingMap *RGPRacingMaps(NSUInteger *count);
 FOUNDATION_EXPORT uint16_t RGPRacingButton(const RGPRacingMap *map, RGPRacingControl control);
 FOUNDATION_EXPORT NSString *RGPRacingControlLabel(const RGPRacingMap *map, RGPRacingControl control);
+// The small tag the racing layout shows for a button: "✕", "R2", "SELECT", "↑".
+FOUNDATION_EXPORT NSString *RGPButtonTag(uint16_t mask);
+FOUNDATION_EXPORT const char *RGPButtonTagCString(uint16_t mask);   // the same, as a static C string
+
+// What the player can change in the racing layout. All of it is in the game
+// settings (Racing group), saved for every game in the launcher and for one
+// game in its pause menu. The functions below read the saved values directly,
+// so they work whether or not the settings rows are registered.
+typedef NS_ENUM(NSInteger, RGPSteeringStyle) {
+    RGPSteeringStyleStick,    // a stick that starts where the thumb lands; left and right only (the default)
+    RGPSteeringStyleSlider,   // a bar that starts where the thumb lands
+    RGPSteeringStyleWheel,    // a wheel: turn it a quarter turn for full lock
+    RGPSteeringStyleArrows,   // left and right buttons, full lock while held
+};
+#define RGPSteeringStyleCount 4
+FOUNDATION_EXPORT NSString *const RGPRacingSteeringKey;   // "stick", "slider", "wheel", "arrows"
+FOUNDATION_EXPORT NSString *const RGPRacingSizeKey;       // NSNumber, percent: 90, 100, 115
+FOUNDATION_EXPORT NSString *const RGPRacingOpacityKey;    // NSNumber, percent: 50, 70, 85, 100
+FOUNDATION_EXPORT NSString *const RGPRacingTagsKey;       // BOOL: show each control's button
+FOUNDATION_EXPORT NSString *const RGPRacingSteerOutputKey;  // "game", "stick", "dpad"
+// One row per driving control (gas to extra). "game" keeps the game's button;
+// "cross", "r2", "select", "up", ... press that button; "off" hides the control.
+FOUNDATION_EXPORT NSString *RGPRacingButtonKey(RGPRacingControl control);
+FOUNDATION_EXPORT RGPSteeringStyle RGPRacingSteeringStyleForTitle(NSString *_Nullable title);
+FOUNDATION_EXPORT CGFloat RGPRacingSizeForTitle(NSString *_Nullable title);      // 1.0 = 100%
+FOUNDATION_EXPORT CGFloat RGPRacingOpacityForTitle(NSString *_Nullable title);   // 0.85 by default
+FOUNDATION_EXPORT BOOL RGPRacingTagsForTitle(NSString *_Nullable title);
+// What a control presses for this title: the player's choice, else the map's.
+FOUNDATION_EXPORT uint16_t RGPRacingButtonForTitle(const RGPRacingMap *map, NSString *_Nullable title,
+                                                   RGPRacingControl control);
+FOUNDATION_EXPORT RGPSteering RGPRacingSteeringForTitle(const RGPRacingMap *map, NSString *_Nullable title);
 
 // Layout choice, saved in UserDefaults: one global default, plus an optional
 // choice for each title (module id or serial). Values are "playstation",
@@ -152,9 +183,12 @@ FOUNDATION_EXPORT NSString *RGPPerfTake(double seconds);
 // UserDefaults under the setting's key, as the property-list object given in
 // `values` (NSString or NSNumber), so existing @AppStorage keys keep working.
 //
-// Two settings are built in: "Touch controls" (Controls group, iOS only, saved
-// per game) and "Performance stats" (Graphics group). Remove either with
-// removeSettingForKey: (RGPTouchLayoutKey, RGPPerformanceStatsKey).
+// Built in: "Touch controls" (Controls group, iOS only, saved per game),
+// "Performance stats" (Graphics group), and on iOS the racing layout's rows:
+// Racing (steering, size, opacity, tags) and Racing buttons (one remap row per
+// driving control, in a game's menu only). Racing rows show in a game only
+// while it uses the racing layout. Remove any with removeSettingForKey:.
+// A perGame setting with inLauncher NO has no "Default" choice in a game.
 //
 // Title: nil for the launcher, the game's id (module id or serial) in its
 // pause menu. A perGame setting is saved for that game only when changed in

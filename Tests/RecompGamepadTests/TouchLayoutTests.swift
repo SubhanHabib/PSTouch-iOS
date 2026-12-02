@@ -9,7 +9,15 @@ private let tablet = CGSize(width: 820, height: 590)      // iPad portrait panel
 private let classicNames = ["Triangle", "Circle", "Cross", "Square", "Up", "Right", "Down", "Left",
                             "L1", "L2", "R1", "R2", "Select", "Start", "L3", "R3", "Menu"]
 private let racingNames = ["Gas", "Brake", "Handbrake", "Nitro", "Camera", "Look back", "Gear up", "Gear down",
-                           "Extra", "Pause", "Accept", "Back", "Up", "Right", "Down", "Left", "Menu"]
+                           "Extra", "Accept", "Back", "Up", "Right", "Down", "Left", "Select", "Start", "Menu"]
+private let steeringStyles = ["stick", "slider", "wheel", "arrows"]
+
+/// Runs body with a racing setting saved for every game, then clears it.
+private func withRacing(_ key: String, _ value: Any, _ body: () -> Void) {
+    UserDefaults.standard.set(value, forKey: key)
+    defer { UserDefaults.standard.removeObject(forKey: key) }
+    body()
+}
 
 private func makePad(_ layout: RGPTouchLayout, _ size: CGSize, separate: Bool = false,
                      title: String? = nil, sticks: Bool = true) -> RGPControllerView {
@@ -79,16 +87,88 @@ final class TouchLayoutGeometryTests: XCTestCase {
             XCTAssertFalse(gas.isNull)
             XCTAssertGreaterThan(gas.midX, size.width / 2, "gas on the right at \(size)")
             XCTAssertGreaterThan(gas.minX, brake.maxX, "gas right of brake at \(size)")
-            XCTAssertGreaterThan(gas.height, brake.height)
-            XCTAssertGreaterThan(gas.width, 60, "a large pedal at \(size)")
+            XCTAssertGreaterThan(gas.height, 1.5 * brake.height, "the accelerator is the long pedal at \(size)")
+            XCTAssertGreaterThan(gas.width, 55, "a large pedal at \(size)")
             XCTAssertEqual(gas.maxY, brake.maxY, accuracy: 0.5)
             XCTAssertLessThan(steering.midX, size.width / 2, "steering on the left at \(size)")
-            XCTAssertGreaterThan(steering.width, 3 * steering.height, "steering is horizontal at \(size)")
-            XCTAssertGreaterThan(steering.midY, size.height * 0.75, "steering low at \(size)")
-            for name in ["Triangle", "Square", "L1", "R2", "L3", "R3", "Select", "LeftStick", "RightStick"] {
+            XCTAssertEqual(steering.width, steering.height, accuracy: 0.5, "the stick is the default at \(size)")
+            XCTAssertGreaterThan(steering.maxY, size.height * 0.85, "steering low at \(size)")
+            for name in ["Triangle", "Square", "L1", "R2", "L3", "R3", "Pause", "LeftStick", "RightStick"] {
                 XCTAssertTrue(pad.frame(ofControl: name).isNull, "\(name) has no place in Racing")
             }
+            // Select, the menu and Start: top middle, in that order.
+            let select = pad.frame(ofControl: "Select"), menu = pad.frame(ofControl: "Menu")
+            let start = pad.frame(ofControl: "Start")
+            XCTAssertEqual(menu.midX, size.width / 2, accuracy: 1, "menu in the middle at \(size)")
+            XCTAssertLessThan(select.maxX, menu.minX + 1)
+            XCTAssertGreaterThan(start.minX, menu.maxX - 1)
+            XCTAssertEqual(select.midY, menu.midY, accuracy: 0.5)
+            XCTAssertEqual(start.midY, menu.midY, accuracy: 0.5)
+            XCTAssertLessThan(menu.maxY, size.height * 0.25, "top middle at \(size)")
         }
+    }
+
+    func testEachSteeringStyle() {
+        for (size, separate) in [(phone, false), (fold, true)] {
+            var frames: [String: CGRect] = [:]
+            for style in steeringStyles {
+                withRacing(RGPRacingSteeringKey, style) {
+                    let pad = makePad(.racing, size, separate: separate, title: "BLES00682")
+                    frames[style] = pad.frame(ofControl: "Steering")
+                    let arrows = ["Steer left", "Steer right"].map { pad.frame(ofControl: $0) }
+                    XCTAssertEqual(arrows.allSatisfy { !$0.isNull }, style == "arrows", "\(style) at \(size)")
+                }
+            }
+            XCTAssertGreaterThan(frames["slider"]!.width, 3 * frames["slider"]!.height, "slider is horizontal at \(size)")
+            XCTAssertEqual(frames["wheel"]!.width, frames["wheel"]!.height, accuracy: 0.5)
+            XCTAssertGreaterThan(frames["arrows"]!.width, 1.5 * frames["arrows"]!.height, "arrows side by side at \(size)")
+        }
+    }
+
+    /// Shape buttons are on the right, as on a real controller.
+    func testShapeButtonsNeverOnTheLeft() {
+        let shapes = RGPButton.cross.rawValue | RGPButton.circle.rawValue | RGPButton.square.rawValue
+            | RGPButton.triangle.rawValue
+        let controls: [(String, RGPRacingControl)] = [
+            ("Gas", .gas), ("Brake", .brake), ("Handbrake", .handbrake), ("Nitro", .nitro), ("Camera", .camera),
+            ("Look back", .lookBack), ("Gear up", .gearUp), ("Gear down", .gearDown), ("Extra", .extra),
+            ("Accept", .accept), ("Back", .back),
+        ]
+        let titles: [String?] = [nil, "high-stakes", "SLUS_203.62", "SLES_535.59", "BLES00175", "BLES00682", "BLES01894"]
+        for (size, separate) in [(phone, false), (portrait, true), (fold, true)] {
+            for title in titles {
+                // Gear down on Triangle must leave the top-left corner too.
+                withRacing("\(RGPRacingButtonKey(.gearDown)).\(title ?? "")", "triangle") {
+                    let pad = makePad(.racing, size, separate: separate, title: title)
+                    for (name, control) in controls {
+                        let rect = pad.frame(ofControl: name)
+                        if rect.isNull || RGPRacingButtonForTitle(RGPRacingMapForTitle(title), title, control) & shapes == 0 {
+                            continue
+                        }
+                        XCTAssertGreaterThan(rect.minX, size.width / 2, "\(name) on the left, \(title ?? "-") at \(size)")
+                    }
+                }
+            }
+        }
+    }
+
+    /// The player can move a control to any button, or take it off the screen.
+    func testRemapping() {
+        let title = "BLES00175"
+        withRacing("\(RGPRacingButtonKey(.gas)).\(title)", "r1") {
+            XCTAssertEqual(RGPRacingButtonForTitle(RGPRacingMapForTitle(title), title, .gas), RGPButton.R1.rawValue)
+            XCTAssertEqual(RGPRacingButtonForTitle(RGPRacingMapForTitle("BLES00682"), "BLES00682", .gas),
+                           RGPButton.R2.rawValue, "another game keeps its own")
+        }
+        withRacing("\(RGPRacingButtonKey(.nitro)).\(title)", "off") {
+            XCTAssertTrue(makePad(.racing, phone, title: title).frame(ofControl: "Nitro").isNull)
+        }
+        withRacing("\(RGPRacingButtonKey(.pause)).\(title)", "cross") {
+            XCTAssertEqual(RGPRacingButtonForTitle(RGPRacingMapForTitle(title), title, .pause), RGPButton.start.rawValue,
+                           "pause always follows the game")
+        }
+        XCTAssertEqual(RGPButtonTag(RGPButton.R2.rawValue), "R2")
+        XCTAssertEqual(RGPButtonTag(RGPButton.cross.rawValue), "✕")
     }
 
     func testRacingShowsOnlyTheGamesControls() {
@@ -96,9 +176,9 @@ final class TouchLayoutGeometryTests: XCTestCase {
         let hp = makePad(.racing, phone, title: "BLES00950")
         XCTAssertTrue(hp.frame(ofControl: "Gear up").isNull)
         XCTAssertFalse(hp.frame(ofControl: "Nitro").isNull)
-        // An unknown title still gets pedals, steering and pause.
+        // An unknown title still gets pedals, steering, Select and Start.
         let other = makePad(.racing, phone, title: "SLUS_999.99")
-        for name in ["Gas", "Brake", "Pause", "Steering", "Menu"] {
+        for name in ["Gas", "Brake", "Select", "Start", "Steering", "Menu"] {
             XCTAssertFalse(other.frame(ofControl: name).isNull, name)
         }
     }
@@ -119,14 +199,20 @@ final class TouchLayoutGeometryTests: XCTestCase {
                                        (CGSize(width: 667, height: 375), false),
                                        (portrait, true), (fold, true), (tablet, true)]
         let titles: [String?] = [nil, "high-stakes", "SLUS_203.62", "SLES_535.59", "BLES00175", "BLES01894"]
+        var racing: [(String, Any)] = steeringStyles.map { (RGPRacingSteeringKey, $0) }
+        racing += [(RGPRacingSizeKey, 115), (RGPRacingSizeKey, 90)]
         for (size, separate) in sizes {
             for layout in [RGPTouchLayout.playStation, .xbox, .racing] {
-                for title in layout == .racing ? titles : [nil] {
+                let cases: [(String?, (String, Any))] = layout == .racing
+                    ? titles.flatMap { t in racing.map { (t, $0) } } : [(nil, (RGPRacingTagsKey, true))]
+                for (title, setting) in cases {
+                    UserDefaults.standard.set(setting.1, forKey: setting.0)
+                    defer { UserDefaults.standard.removeObject(forKey: setting.0) }
                     let pad = makePad(layout, size, separate: separate, title: title)
                     let bounds = CGRect(origin: .zero, size: size)
                     let names = layout == .racing ? racingNames : classicNames
                     let rects = names.map { ($0, pad.frame(ofControl: $0)) }.filter { !$0.1.isNull }
-                    let where_ = "layout \(layout.rawValue) \(title ?? "-") at \(size)"
+                    let where_ = "layout \(layout.rawValue) \(title ?? "-") \(setting.0)=\(setting.1) at \(size)"
                     for (name, rect) in rects {
                         XCTAssertTrue(bounds.contains(rect), "\(name) off screen, \(where_)")
                     }

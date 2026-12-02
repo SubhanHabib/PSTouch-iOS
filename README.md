@@ -39,7 +39,7 @@ The controller has three layouts. Players pick one from the launcher settings (t
 | --- | --- |
 | PlayStation (default) | D-pad above the left stick, face buttons with the right stick beside them. This is the original look. |
 | Xbox-style | Left stick above the D-pad. The right stick sits below and to the left of the face buttons. Face buttons keep their PlayStation shapes. |
-| Racing | Gas and brake pedals on the right, a steering bar on the left, plus e-brake, nitro, camera, look back, gear up and down, one extra button and pause where the game has them. A small D-pad with accept and back stays for menus. |
+| Racing | A long accelerator and a short brake pedal on the right, steering on the left (stick by default; wheel, slider or arrows). Nitro and e-brake sit over the pedals, gear paddles in the top corners, and camera, look back and the extra button in a column beside the brake. Select, the menu icon and Start are always top middle. A small D-pad with accept and back stays for menus. |
 
 The package owns the layouts, the saved choice, the menu row and the racing maps. A host passes only the game's id and adds one menu row:
 
@@ -67,6 +67,23 @@ Each game has one row in `Sources/RecompGamepadCore/RacingControls.m`. A row lis
 
 Gas is not the same button everywhere. The PS1 and PS2 games use Cross for gas and Square for brake. The PS3 games use R2 and L2.
 
+Shape buttons are never on the left, as on a real controller. If the player moves gear down to a shape button, it leaves the top-left corner for the column beside the brake.
+
+### Racing settings
+
+The player sets these in the launcher (every game) or a game's menu (that game). Each is saved in `UserDefaults` under the key, or `<key>.<title>` for one game:
+
+| Setting | Key | Values |
+| --- | --- | --- |
+| Steering | `RGPRacingSteering` | `stick` (default), `wheel`, `slider`, `arrows` |
+| Steering sends | `RGPRacingSteerOutput` | `game` (the row's choice), `stick`, `dpad` |
+| Size | `RGPRacingSize` | percent: 90, 100, 115 |
+| Opacity | `RGPRacingOpacity` | percent: 50, 70, 85 (default), 100 |
+| Button tags | `RGPRacingTags` | on by default: each control shows its button, e.g. R2 |
+| One per control | `RGPRacingButton.gas`, `.brake`, `.handbrake`, `.nitro`, `.camera`, `.lookBack`, `.gearUp`, `.gearDown`, `.extra` | any button (`cross`, `r2`, `up`, …) or `off` |
+
+The wheel turns a quarter turn to full lock and springs back on release. Holding both arrows steers straight. Pause, accept and back always follow the game's row. The layout redraws as soon as a setting changes.
+
 The rows come from each game's default controls:
 
 | Game | Source | Confidence |
@@ -83,7 +100,7 @@ The rows come from each game's default controls:
 
 ### Previewing the layouts
 
-`Tools/TouchPreview` is a small iOS app that shows the controller over a placeholder. It runs no game. Generate the project with `xcodegen generate --spec Tools/TouchPreview/project.yml`, then build the `TouchPreview` scheme for a simulator. Environment variables pick what it shows: `TOUCH_LAYOUT` (`playstation`, `xbox`, `racing`), `TOUCH_TITLE` (a module id or serial), `TOUCH_STICKS=0` and `TOUCH_PORTRAIT=1`. With `simctl launch`, prefix each with `SIMCTL_CHILD_`. The Menu button cycles the layout.
+`Tools/TouchPreview` is a small iOS app that shows the controller over a placeholder. It runs no game. Generate the project with `xcodegen generate --spec Tools/TouchPreview/project.yml`, then build the `TouchPreview` scheme for a simulator. Environment variables pick what it shows: `TOUCH_LAYOUT` (`playstation`, `xbox`, `racing`), `TOUCH_TITLE` (a module id or serial), `TOUCH_STICKS=0`, `TOUCH_PORTRAIT=1` and `TOUCH_STEERING` (`stick`, `wheel`, `slider`, `arrows`). With `simctl launch`, prefix each with `SIMCTL_CHILD_`. The Menu button cycles the layout.
 
 ## UIKit and CMake hosts
 
@@ -146,8 +163,7 @@ Run these commands from this directory on macOS with Xcode 27.2.
 swift test
 xcrun clang -fobjc-arc -framework AppKit -framework QuartzCore \
     -I Sources/RecompGamepadCore/include Tests/ControllerContacts.m \
-    Sources/RecompGamepadCore/ControllerView.m Sources/RecompGamepadCore/RacingControls.m \
-    Sources/RecompGamepadCore/TouchLayoutSettings.m -o /tmp/recomp-gamepad-contacts
+    Sources/RecompGamepadCore/*.m -o /tmp/recomp-gamepad-contacts
 /tmp/recomp-gamepad-contacts
 ```
 
