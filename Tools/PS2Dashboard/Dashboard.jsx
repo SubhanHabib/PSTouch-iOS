@@ -72,7 +72,7 @@ function Dashboard({ model }) {
             }} />;
     }
     const overlay = page === 'overlay';
-    return <Screen ground={overlay ? 'nebula' : 'fog'} label={overlay ? model.title : 'Browser'} autoFocus focusable
+    return <Screen className="recomp-browser" ground={overlay ? 'nebula' : 'fog'} label={overlay ? model.title : 'Browser'} autoFocus focusable
         onKeyDown={e => {
             const key = osdKey(e);
             if (!key || model.busy) return;

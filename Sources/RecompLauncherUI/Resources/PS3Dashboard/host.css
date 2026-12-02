@@ -1,10 +1,13 @@
 :root { color-scheme: dark; --step: clamp(68px,11vw,145px); --anchor: clamp(65px,26vw,480px); }
 body { touch-action: manipulation; }
 .back-vid, #menu, .clock { opacity: 1; }
-.clock { top: 3%; left: auto; right: 0; width: auto; bottom: auto; font-size: clamp(11px,1.4vw,18px); }
-.clock .clock-container { width: auto; padding: 0 14px; }
+/* The page fills the screen; the menu and clock stay inside the safe area. The clock box runs
+   off the right edge as on a PS3, unless a camera or rounded corner is there: then it closes. */
+.clock { top: calc(3% + env(safe-area-inset-top, 0px)); left: auto; width: auto; bottom: auto; font-size: clamp(11px,1.4vw,18px);
+    right: calc(env(safe-area-inset-right, 0px) + min(12px, env(safe-area-inset-right, 0px))); }
+.clock .clock-container { width: auto; padding: 0 14px; border-right: min(1px, env(safe-area-inset-right, 0px)) solid #dadada; }
 .clock p { margin: 5px 0; }
-#menu { position: absolute; inset: 0; }
+#menu { position: absolute; inset: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); }
 .xmb-main { position: absolute; z-index: 1; top: 21%; left: 0; right: 0; height: calc(clamp(34px,6.2vw,78px) + 1.6em); margin: 0; overflow: hidden; }
 .xmb-main .xmb-title { position: absolute; top: 0; left: calc(var(--anchor) + var(--offset) * var(--step)); transform: translateX(-50%); transition: left 300ms ease; width: var(--step); height: 100%; margin: 0 !important; padding: 0; border: 0; background: none; color: inherit; font: inherit; display: flex; flex-direction: column; align-items: center; justify-content: start; }
 .xmb-title img { height: clamp(34px,6.2vw,78px); max-width: 85%; object-fit: contain; }

@@ -1,8 +1,28 @@
-:root { --columns: 4; color-scheme: dark; }
+:root {
+    --columns: 4; color-scheme: dark;
+    /* The page fills the screen; the 4:3 frame stays inside the safe area (camera, home bar). */
+    --safe-w: calc(100vw - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
+    --safe-h: calc(100vh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+}
 * { box-sizing: border-box; }
 html, body { margin: 0; width: 100%; height: 100%; background: black; }
-body { display: grid; place-items: center; }
-#dashboard { width: min(100vw, 133.333vh); }
+body { display: grid; place-items: center;
+    padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); }
+#dashboard { width: min(var(--safe-w), var(--safe-h) * 4 / 3); }
+/* Taller than 4:3 (a phone held upright, a folded phone): the grid screens fill the whole
+   screen, so every row fits and the ground runs under the camera and home bar. Their parts
+   stay inside the safe area. The 4:3 menus keep their shape. */
+@media (max-aspect-ratio: 4/3) {
+    :root { --st: env(safe-area-inset-top, 0px); --sr: env(safe-area-inset-right, 0px);
+        --sb: env(safe-area-inset-bottom, 0px); --sl: env(safe-area-inset-left, 0px); }
+    #dashboard:has(> .recomp-browser) { position: fixed; inset: 0; width: auto; }
+    .recomp-browser, .recomp-browser > .ps2-screen__frame { height: 100%; aspect-ratio: auto; }
+    .recomp-browser .recomp-heading { top: calc(5% + var(--st)); left: calc(5% + var(--sl)); }
+    .recomp-browser .recomp-grid { inset: calc(17% + var(--st)) calc(5% + var(--sr)) calc(30% + var(--sb)) calc(5% + var(--sl)); }
+    .recomp-browser .recomp-info { inset: auto calc(8% + var(--sr)) calc(17% + var(--sb)) calc(8% + var(--sl)); }
+    .recomp-browser .ps2-osd-hints { left: calc(var(--u) * 60 + var(--sl)); right: calc(var(--u) * 60 + var(--sr));
+        bottom: calc(var(--u) * 30 + var(--sb)); }
+}
 .ps2-screen { border-radius: 0; }
 .ps2-screen:focus-visible { box-shadow: none; }
 .recomp-heading { position: absolute; top: 5%; left: 5%; color: var(--ps2-ink-title); }

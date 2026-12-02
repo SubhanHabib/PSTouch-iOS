@@ -90,7 +90,9 @@ public struct ConsoleLauncher: View {
 
     public var body: some View {
         if generation == .ps1 { nativeScreen }
-        else { WebDashboard(screen: self).background(Color.black.ignoresSafeArea()) }
+        // The page fills the screen, under the camera and home bar too; its CSS keeps
+        // the content inside env(safe-area-inset-*), so no black strips are left.
+        else { WebDashboard(screen: self).ignoresSafeArea().background(Color.black.ignoresSafeArea()) }
     }
 
     private var ps1Tint: Color { Color(red: 0.10, green: 0.17, blue: 0.32) }
@@ -111,15 +113,12 @@ public struct ConsoleLauncher: View {
                     }
                     if !title.isEmpty { Text(title).font(.headline) }
                     if groups.count > 1 {
-                        HStack(spacing: 10) {
-                            ForEach(groups, id: \.self) { group in
-                                Button {
-                                    category = group
-                                    focused = nil
-                                } label: {
-                                    categoryLabel(group, active: group == current)
-                                }.accessibilityAddTraits(group == current ? .isSelected : [])
-                            }
+                        // Narrow screens (a folded phone) drop the icons, then scroll,
+                        // so a label never breaks mid-word.
+                        ViewThatFits(in: .horizontal) {
+                            categoryTabs(icons: true)
+                            categoryTabs(icons: false)
+                            ScrollView(.horizontal, showsIndicators: false) { categoryTabs(icons: false).padding(.trailing, 3) }
                         }
                     }
                     ScrollViewReader { reader in
@@ -177,16 +176,32 @@ public struct ConsoleLauncher: View {
         }
     }
 
-    private func categoryLabel(_ group: String, active: Bool) -> some View {
+    private func categoryTabs(icons: Bool) -> some View {
+        HStack(spacing: 10) {
+            ForEach(groups, id: \.self) { group in
+                Button {
+                    category = group
+                    focused = nil
+                } label: {
+                    categoryLabel(group, active: group == current, icon: icons)
+                }.accessibilityAddTraits(group == current ? .isSelected : [])
+            }
+        }
+    }
+
+    private func categoryLabel(_ group: String, active: Bool, icon showIcon: Bool) -> some View {
         let games = group == "Game"
         let icon = games ? (menu ? "pause.circle" : "opticaldisc")
             : ["Graphics": "display", "Controls": "gamecontroller"][group] ?? "memorychip"
-        return Label(games && !menu ? "Disc Library" : group, systemImage: icon)
-                .font(.headline).padding(.horizontal, 12).frame(minHeight: 44)
-                .foregroundStyle(active ? Color.white : ps1Tint)
-                .background(active ? ps1Tint : Color(white: 0.82))
-                .border(.white.opacity(0.9)).shadow(color: .black.opacity(0.55), radius: 0, x: 2, y: 2)
-
+        let name = games && !menu ? "Disc Library" : group
+        return Group {
+            if showIcon { Label(name, systemImage: icon) } else { Text(name) }
+        }
+        .font(.headline).lineLimit(1).fixedSize()
+        .padding(.horizontal, 12).frame(minHeight: 44)
+        .foregroundStyle(active ? Color.white : ps1Tint)
+        .background(active ? ps1Tint : Color(white: 0.82))
+        .border(.white.opacity(0.9)).shadow(color: .black.opacity(0.55), radius: 0, x: 2, y: 2)
     }
 
     private func row(_ item: LauncherItem) -> some View {
