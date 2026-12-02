@@ -7,6 +7,7 @@
 //   TOUCH_STICKS   0 hides the sticks, as for a digital-pad PS1 game
 //   TOUCH_PORTRAIT 1 holds the app in portrait (the separate controller panel)
 //   TOUCH_STEERING stick, slider, wheel or arrows: the racing steering for every game
+//   TOUCH_PHONEPAD 1 opens "Controller for Apple TV" (see Tools/PhonePadHarness for a TV)
 import SwiftUI
 import RecompGamepadUI
 import RecompGamepadCore
@@ -71,5 +72,10 @@ struct PreviewScreen: View {
         .ignoresSafeArea()
         .statusBarHidden()
         .persistentSystemOverlays(.hidden)
+        .task {
+            guard env["TOUCH_PHONEPAD"] == "1" else { return }
+            try? await Task.sleep(nanoseconds: 500_000_000)
+            PhonePad.presentController()
+        }
     }
 }

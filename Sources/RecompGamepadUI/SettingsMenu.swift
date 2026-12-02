@@ -52,8 +52,13 @@ public final class SettingsMenu: ObservableObject {
 
 public extension LauncherItem {
     /// Every setting in `GameSettings.shared`, with the built-in touch controls
-    /// and performance stats rows. See `SettingsMenu`.
+    /// and performance stats rows. See `SettingsMenu`. On iPhone and iPad the
+    /// launcher also gets "Controller for Apple TV" (see `PhonePad`).
     static func settings(title: String?, inGame: Bool) -> [LauncherItem] {
-        SettingsMenu.shared.rows(title: title, inGame: inGame)
+        var rows = SettingsMenu.shared.rows(title: title, inGame: inGame)
+        #if os(iOS)
+        if !inGame { rows.append(.phoneController) }
+        #endif
+        return rows
     }
 }

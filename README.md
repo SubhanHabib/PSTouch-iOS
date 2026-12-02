@@ -111,6 +111,29 @@ The rows come from each game's default controls:
 
 `Tools/TouchPreview` is a small iOS app that shows the controller over a placeholder. It runs no game. Generate the project with `xcodegen generate --spec Tools/TouchPreview/project.yml`, then build the `TouchPreview` scheme for a simulator. Environment variables pick what it shows: `TOUCH_LAYOUT` (`playstation`, `xbox`, `racing`), `TOUCH_TITLE` (a module id or serial), `TOUCH_STICKS=0`, `TOUCH_PORTRAIT=1` and `TOUCH_STEERING` (`stick`, `wheel`, `slider`, `arrows`). With `simctl launch`, prefix each with `SIMCTL_CHILD_`. The Menu button cycles the layout.
 
+## iPhone as the Apple TV controller
+
+"Controller for Apple TV" in the launcher's Controls (iPhone and iPad) turns the phone into the pad for a game on an Apple TV. It's a mode of each app, not a separate app, so it uses no extra install slot. The phone shows the game's touch controller full screen, analog pedals included. A small line at the bottom shows the TV's name, the round trip and any lost packets. The Menu button asks to stop.
+
+How it works (`PhonePadLink.swift`):
+
+- The TV advertises `_nfspad._udp` with Bonjour. The phone picks the first TV it finds.
+- The phone sends the whole pad state in a 32-byte UDP packet as soon as anything changes, and at least every 8 ms (120 Hz). Each packet carries a sequence number. Packets use the Wi-Fi voice queue, and peer to peer Wi-Fi is off.
+- The TV keeps only the newest packet, counts the gaps, and sends each packet back. The echo gives the phone the round trip, and carries the game on screen, so the phone switches to that game's layout and racing buttons.
+- Each phone becomes a virtual `GCController` (`GCController.withExtendedGamepad()`). Cross is A, Circle B, Square X, Triangle Y, Start Menu, Select Options. L2 and R2 carry the pedal pressure as trigger values. The phone is announced with `.GCControllerDidConnect` and dropped after 1.5 s of silence. After each change the gamepad's `valueChangedHandler` runs on the controller's `handlerQueue`, for hosts that use handlers.
+
+A host needs three lines:
+
+```swift
+PhonePad.prepare()                                      // once at launch; listens on Apple TV
+let pad = PhonePad.controllers().compactMap(\.extendedGamepad).first   // instead of GCController.controllers()
+PhonePad.title = game.id                                // while a game is on screen, nil after
+```
+
+Real controllers come first in `PhonePad.controllers()`, so a connected pad wins. iOS apps need `NSLocalNetworkUsageDescription` and `NSBonjourServices` (`_nfspad._udp`) in Info.plist. The first time, iOS asks the player to allow the local network.
+
+`Tools/PhonePadHarness` tests and measures the link without a game: `check` (packet and gamepad mapping), `loopback`, `receive` (a TV, also in the tvOS Simulator with `simctl spawn`) and `send`. On a phone, launching the app with `PHONEPAD_SCRIPT=20` runs a 20 s timed test against the first TV and writes `Documents/phonepad-script.json`. In the simulator, `TOUCH_PHONEPAD=1` opens the mode in `Tools/TouchPreview`.
+
 ## UIKit and CMake hosts
 
 Use `add_subdirectory("../RecompGamepad" RecompGamepad)`, link `RecompGamepadCore`, and import `RecompGamepadCore.h`. In the enclosing view's layout pass, `RGPLayoutForView` supplies the game frame, controller frame and separate-panel flag. Place an `RGPControllerView` in the controller frame and set `separatePanel` from the flag. The PS3 launcher uses this path with its existing Metal surface.
