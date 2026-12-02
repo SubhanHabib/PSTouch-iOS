@@ -103,17 +103,22 @@ import UIKit
         task = UIApplication.shared.beginBackgroundTask(withName: "save sync") { UIApplication.shared.endBackgroundTask(task) }
         #endif
         Task {
-            _ = await worker.run {
-                if settled > 0, let last = self.latestChange(in: directory), Date().timeIntervalSince(last) < settled {
-                    return RecompSaveSyncResult(.upToDate, "Saves still being written")
-                }
-                let r = await self.upload(slot, directory, stores, onlyIfChanged: true)
-                if r.kind != .upToDate { NSLog("RecompSaves %@: %@", slot, r.message) }
-                return r
-            }
+            _ = await pushNow(slot: slot, directory: directory, settled: settled, stores: stores)
             #if canImport(UIKit) && !os(watchOS)
             await MainActor.run { UIApplication.shared.endBackgroundTask(task) }
             #endif
+        }
+    }
+
+    func pushNow(slot: String, directory: URL, settled: TimeInterval = 0, stores: [SaveStore]? = nil) async -> RecompSaveSyncResult {
+        let stores = stores ?? self.stores()
+        return await worker.run {
+            if settled > 0, let last = self.latestChange(in: directory), Date().timeIntervalSince(last) < settled {
+                return RecompSaveSyncResult(.upToDate, "Saves still being written")
+            }
+            let r = await self.upload(slot, directory, stores, onlyIfChanged: true)
+            if r.kind != .upToDate { NSLog("RecompSaves %@: %@", slot, r.message) }
+            return r
         }
     }
 
@@ -156,7 +161,19 @@ import UIKit
         do {
             let hash = try SaveArchive.contentHash(of: directory)
             if hash.isEmpty { return RecompSaveSyncResult(.upToDate, "No saves yet") }
-            if onlyIfChanged, defaults.string(forKey: syncedKey(slot)) == hash { return RecompSaveSyncResult(.upToDate, "Saves already synced") }
+            if onlyIfChanged {
+                let base = defaults.string(forKey: syncedKey(slot))
+                if base == hash { return RecompSaveSyncResult(.upToDate, "Saves already synced") }
+                // Another device saved since this one last synced (this game started offline, say): never write
+                // over its saves from inside a game. The next start finds both changed and asks the player.
+                for store in stores {
+                    let found: SaveManifest?
+                    do { found = try await withTimeout(10) { try await store.manifest(for: slot) } } catch { continue }
+                    guard let other = found, other.hash != base, other.hash != hash else { continue }
+                    return RecompSaveSyncResult(.conflict, "Saves not sent: \(other.device) has newer saves. You'll be asked which to keep next time.",
+                                                otherDevice: other.device, otherDate: other.modified)
+                }
+            }
             let archive = FileManager.default.temporaryDirectory.appendingPathComponent("\(slot)-\(UUID().uuidString).nfssave")
             defer { try? FileManager.default.removeItem(at: archive) }
             try SaveArchive.pack(directory, to: archive)

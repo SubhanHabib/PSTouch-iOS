@@ -55,6 +55,24 @@ final class SyncTests: XCTestCase {
         XCTAssertEqual(read(dirB), "career 30% on A")
     }
 
+    // A game that started offline must not write over saves another device made meanwhile.
+    func testPushNeverOverwritesNewerSaves() async throws {
+        let (a, dirA) = device("iPhone"), (b, dirB) = device("iPad")
+        try write(dirA, "career 10%")
+        XCTAssertEqual(prepare(a, dirA).kind, .uploaded)
+        XCTAssertEqual(prepare(b, dirB).kind, .restored)
+        try write(dirB, "career 40% on B")
+        let sent = await b.pushNow(slot: "ps2.carbon", directory: dirB)
+        XCTAssertEqual(sent.kind, .uploaded)                        // B saves in-game and sends
+        try write(dirA, "career 15% on A")                          // A played without syncing first
+        let blocked = await a.pushNow(slot: "ps2.carbon", directory: dirA)
+        XCTAssertEqual(blocked.kind, .conflict)
+        XCTAssertEqual(prepare(b, dirB).kind, .upToDate)            // B's saves are still the ones in the store
+        XCTAssertEqual(prepare(a, dirA).kind, .conflict)            // and A is asked next time
+        let again = await b.pushNow(slot: "ps2.carbon", directory: dirB)
+        XCTAssertEqual(again.kind, .upToDate)
+    }
+
     func testFolderSaves() throws {
         let (a, dirA) = device("iPhone")
         try write(dirA, "slot 1", file: "BLUS30036-SAVE0/SYS-DATA")
