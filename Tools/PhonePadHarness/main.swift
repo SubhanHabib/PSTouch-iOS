@@ -73,6 +73,7 @@ enum Harness {
         tv.title = "SLUS-00031"
         var arrivals: [UInt64] = []
         var oneWay: [Double] = []   // same clock only when both ends run on one Mac
+        var skew: [Int64] = []      // arrival minus send time, any two clocks: its spread is the uplink jitter
         var held = PhonePadPacket()
         tv.onPacket = { p in
             let now = DispatchTime.now().uptimeNanoseconds
@@ -82,6 +83,7 @@ enum Harness {
                 fflush(stdout)
             }
             arrivals.append(now)
+            skew.append(Int64(bitPattern: now) &- Int64(bitPattern: p.sent))
             if now > p.sent { oneWay.append(Double(now - p.sent) / 1e6) }
         }
         tv.onListening = { print("listening on port \($0) as \(name ?? "this device")"); fflush(stdout) }
@@ -107,6 +109,12 @@ enum Harness {
                 print(String(format: "one way (same Mac clock): median=%.2fms p99=%.2fms max=%.1fms over50=%d first10=%@",
                              w[w.count / 2], w[min(w.count - 1, Int(Double(w.count) * 0.99))], w.last!, w.filter { $0 > 50 }.count,
                              oneWay.prefix(10).map { String(format: "%.0f", $0) }.joined(separator: ",")))
+            }
+            if let low = skew.min() {
+                let late = skew.map { Double($0 - low) / 1e6 }.sorted()
+                func at(_ p: Double) -> Double { late[min(late.count - 1, Int(Double(late.count) * p))] }
+                print(String(format: "one way above the fastest packet (phone to TV, any clocks): median=%.1fms p95=%.1fms p99=%.1fms max=%.1fms over20=%d over50=%d of %d",
+                             at(0.5), at(0.95), at(0.99), late.last!, late.filter { $0 > 20 }.count, late.filter { $0 > 50 }.count, late.count))
             }
             fflush(stdout)
             exit(0)
