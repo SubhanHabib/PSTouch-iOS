@@ -31,15 +31,17 @@ final class SyncTests: XCTestCase {
 
     func testResumeOnAnotherDeviceAndConflicts() throws {
         let (a, dirA) = device("iPad"), (b, dirB) = device("AppleTV")
-        try write(dirA, "career 10%")
+        try write(dirA, "career 10%"); try write(dirA, "4242", file: "card.ps2.lock")
         XCTAssertEqual(prepare(a, dirA).kind, .uploaded)            // first sync sends A's saves
         XCTAssertEqual(prepare(b, dirB).kind, .restored)            // a fresh device takes them
         XCTAssertEqual(read(dirB), "career 10%")
+        XCTAssertNil(read(dirB, file: "card.ps2.lock"))                // lock files stay on their device
         XCTAssertEqual(prepare(b, dirB).kind, .upToDate)
 
         try write(dirB, "career 20%")                               // play on B
         XCTAssertEqual(prepare(b, dirB).kind, .uploaded)
         XCTAssertEqual(prepare(a, dirA).kind, .restored)            // A resumes from B
+        XCTAssertEqual(read(dirA, file: "card.ps2.lock"), "4242")      // and keeps its own lock
         XCTAssertEqual(read(dirA), "career 20%")
         let backups = dirA.deletingLastPathComponent().appendingPathComponent("Save backups/carbon")
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: backups.path).count, 1)

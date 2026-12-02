@@ -31,6 +31,8 @@ import UIKit
     private let defaults: UserDefaults
     private let worker = Worker()
     private var timers: [String: Timer] = [:]
+    private var watched: [String: URL] = [:]
+    private var backgroundObserver: NSObjectProtocol?
     var storesOverride: [SaveStore]?   // tests
 
     init(defaults: UserDefaults = .standard) { self.defaults = defaults }
@@ -56,6 +58,13 @@ import UIKit
 
     func stores() -> [SaveStore] {
         if let storesOverride { return storesOverride }
+        // Maintainer test: RECOMP_SAVE_TEST_FOLDER=<name> syncs with Documents/<name> instead of the picked folder.
+        if let name = ProcessInfo.processInfo.environment["RECOMP_SAVE_TEST_FOLDER"], !name.isEmpty,
+           let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first {
+            let folder = docs.appendingPathComponent(name)
+            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            return [FolderStore(folder: folder)]
+        }
         let all: [SaveStore?] = [CloudStore(container: CloudAccess.container), FolderStore(defaults: defaults)]
         return all.compactMap { $0 }
     }
@@ -83,7 +92,10 @@ import UIKit
     // MARK: While and after a game runs
 
     // Sends this device's saves out if they changed since the last sync. Cheap when nothing changed (one hash).
-    @objc public func push(slot: String, directory: URL) {
+    @objc public func push(slot: String, directory: URL) { push(slot: slot, directory: directory, settled: 0) }
+
+    // `settled`: skip this round if a save file changed in the last N seconds (the game may be mid-write).
+    func push(slot: String, directory: URL, settled: TimeInterval) {
         let stores = stores()
         guard !stores.isEmpty else { return }
         #if canImport(UIKit) && !os(watchOS)
@@ -91,7 +103,14 @@ import UIKit
         task = UIApplication.shared.beginBackgroundTask(withName: "save sync") { UIApplication.shared.endBackgroundTask(task) }
         #endif
         Task {
-            _ = await worker.run { await self.upload(slot, directory, stores, onlyIfChanged: true) }
+            _ = await worker.run {
+                if settled > 0, let last = self.latestChange(in: directory), Date().timeIntervalSince(last) < settled {
+                    return RecompSaveSyncResult(.upToDate, "Saves still being written")
+                }
+                let r = await self.upload(slot, directory, stores, onlyIfChanged: true)
+                if r.kind != .upToDate { NSLog("RecompSaves %@: %@", slot, r.message) }
+                return r
+            }
             #if canImport(UIKit) && !os(watchOS)
             await MainActor.run { UIApplication.shared.endBackgroundTask(task) }
             #endif
@@ -103,12 +122,21 @@ import UIKit
         DispatchQueue.main.async { [self] in
             timers[slot]?.invalidate()
             timers[slot] = Timer.scheduledTimer(withTimeInterval: seconds, repeats: true) { [weak self] _ in
-                self?.push(slot: slot, directory: directory)
+                self?.push(slot: slot, directory: directory, settled: 5)
             }
+            watched[slot] = directory
+            #if canImport(UIKit)
+            if backgroundObserver == nil {
+                backgroundObserver = NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
+                    guard let self else { return }
+                    for (slot, directory) in self.watched { self.push(slot: slot, directory: directory, settled: 2) }
+                }
+            }
+            #endif
         }
     }
     @objc public func stopWatching(slot: String, directory: URL) {
-        DispatchQueue.main.async { self.timers.removeValue(forKey: slot)?.invalidate() }
+        DispatchQueue.main.async { self.timers.removeValue(forKey: slot)?.invalidate(); self.watched.removeValue(forKey: slot) }
         push(slot: slot, directory: directory)
     }
 
@@ -207,7 +235,7 @@ import UIKit
         }
     }
 
-    private func latestChange(in directory: URL) -> Date? {
+    func latestChange(in directory: URL) -> Date? {
         guard let walk = FileManager.default.enumerator(at: directory, includingPropertiesForKeys: [.contentModificationDateKey]) else { return nil }
         var latest: Date?
         for case let url as URL in walk {

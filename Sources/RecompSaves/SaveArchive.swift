@@ -10,13 +10,17 @@ enum SaveArchive {
 
     // SHA-256 over every regular file's relative path, size and bytes, in path order. Timestamps are left out
     // on purpose: copying a save to another device must not make it look different.
+    // Never synced: lock files (they name a process on this device), hidden files, Finder litter.
+    static func ignored(_ name: String) -> Bool { name.hasPrefix(".") || name.hasSuffix(".lock") || name == "Thumbs.db" }
+
     static func contentHash(of directory: URL) throws -> String {
         let fm = FileManager.default
         guard fm.fileExists(atPath: directory.path) else { return "" }
         var files: [(String, URL)] = []
         let root = directory.standardizedFileURL.path
         if let walk = fm.enumerator(at: directory, includingPropertiesForKeys: [.isRegularFileKey]) {
-            for case let url as URL in walk where (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true {
+            for case let url as URL in walk where !ignored(url.lastPathComponent)
+                && (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true {
                 let path = url.standardizedFileURL.path
                 files.append((String(path.dropFirst(root.count)), url))
             }
@@ -42,7 +46,9 @@ enum SaveArchive {
             throw Failure(description: "cannot open \(archive.lastPathComponent) for writing")
         }
         defer { try? encode.close(); try? compress.close(); try? file.close() }
-        try encode.writeDirectoryContents(archiveFrom: FilePath(directory.path), keySet: keys)
+        try encode.writeDirectoryContents(archiveFrom: FilePath(directory.path), keySet: keys) { message, path, _ in
+            message == .searchExclude && ignored(path.lastComponent?.string ?? "") ? .skip : .ok
+        }
     }
 
     // Unpacks next to the destination first, then swaps it in, keeping the replaced saves as a backup
@@ -68,6 +74,15 @@ enum SaveArchive {
         } catch { try? fm.removeItem(at: staging); throw error }
 
         if fm.fileExists(atPath: directory.path) {
+            // Lock files belong to this device: carry them over so a restore never drops a live one.
+            let root = directory.standardizedFileURL.path
+            if let walk = fm.enumerator(at: directory, includingPropertiesForKeys: [.isRegularFileKey]) {
+                for case let url as URL in walk where url.lastPathComponent.hasSuffix(".lock") {
+                    let target = staging.appendingPathComponent(String(url.standardizedFileURL.path.dropFirst(root.count)))
+                    try? fm.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+                    if !fm.fileExists(atPath: target.path) { try? fm.copyItem(at: url, to: target) }
+                }
+            }
             let stamp = ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: ":", with: "-")
             let backups = parent.appendingPathComponent("Save backups/\(directory.lastPathComponent)")
             try fm.createDirectory(at: backups, withIntermediateDirectories: true)
