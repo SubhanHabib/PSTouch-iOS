@@ -30,4 +30,6 @@ cat > $app/Contents/Info.plist <<'EOF'
 </plist>
 EOF
 codesign --force --sign "${2:--}" $app
+# Without a LaunchServices record macOS never asks for Local Network, and blocks it.
+/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f $app
 echo $app

@@ -31,6 +31,9 @@ public enum PhonePad {
     /// The Bonjour type. iOS apps list it in `NSBonjourServices`.
     public static let serviceType = "_nfspad._udp"
 
+    /// Bluetooth events, for the test harness and the timed test. nil by default.
+    public static var trace: ((String) -> Void)?
+
     /// A way from the phone to the TV.
     public enum Link: String, CaseIterable, Hashable {
         /// UDP through the Wi-Fi router, found with Bonjour.
@@ -247,6 +250,12 @@ public final class PhonePadSender {
     private var tvName = ""
     private var pad = PhonePadPacket()
     private var lastSend: UInt64 = 0
+    private var lastBluetooth: UInt64 = 0
+    /// Bluetooth carries a notification per connection event or so; sent at
+    /// 120 Hz, they queue (iPad, 3 Dec: 41 % lost, median 151 ms late). Every
+    /// 30 ms: none lost, and with Wi-Fi the TV's input is over 50 ms old
+    /// 1.7–2.8 % of the time instead of 6.6–8.6 %. `PHONEPAD_BT_MS` overrides.
+    private let bluetoothGap: UInt64
     private var sentAt = [UInt64](repeating: 0, count: 1024)
     private var sentOn = [UInt8](repeating: 0, count: 1024)
     private var echoedOn = [UInt8](repeating: 0, count: 1024)
@@ -261,6 +270,7 @@ public final class PhonePadSender {
     /// nil uses `PhonePad.defaultLinks`.
     public init(links: Set<PhonePad.Link>? = nil) {
         self.links = links ?? PhonePad.defaultLinks
+        bluetoothGap = UInt64((ProcessInfo.processInfo.environment["PHONEPAD_BT_MS"].flatMap(Double.init) ?? 30) * 1_000_000)
         pad.phone = UInt16.random(in: 1...UInt16.max)
     }
 
@@ -436,17 +446,21 @@ public final class PhonePadSender {
     }
 
     private func send() {
-        guard !ready.isEmpty else { return }
+        let now = nanos()
+        var links = ready
+        if links.contains(.bluetooth), now &- lastBluetooth < bluetoothGap { links.remove(.bluetooth) }
+        guard !links.isEmpty else { return }
+        if links.contains(.bluetooth) { lastBluetooth = now }
         pad.seq &+= 1
-        pad.sent = nanos()
+        pad.sent = now
         let slot = Int(pad.seq % 1024)
         sentAt[slot] = pad.sent
         echoedOn[slot] = 0
-        sentOn[slot] = ready.reduce(0) { $0 | $1.bit }
+        sentOn[slot] = links.reduce(0) { $0 | $1.bit }
         lastSend = pad.sent
         stats.sent += 1
         let data = pad.encoded
-        for link in ready {
+        for link in links {
             totals[link, default: LinkTotals()].sent += 1
             transmit(data, on: link)
         }
@@ -499,6 +513,7 @@ private final class PhonePadBluetoothPhone: NSObject, CBPeripheralManagerDelegat
     }
 
     func peripheralManagerDidUpdateState(_ manager: CBPeripheralManager) {
+        PhonePad.trace?("phone bluetooth state \(manager.state.rawValue) auth \(CBPeripheralManager.authorization.rawValue)")
         guard manager.state == .poweredOn else {
             if !subscribers.isEmpty { subscribers = []; onReady?(false, 0) }
             return
@@ -510,7 +525,11 @@ private final class PhonePadBluetoothPhone: NSObject, CBPeripheralManagerDelegat
     }
 
     func peripheralManager(_ manager: CBPeripheralManager, didAdd service: CBService, error: Error?) {
-        if error == nil { advertise() }
+        if let error { PhonePad.trace?("phone bluetooth add service: \(error.localizedDescription)") } else { advertise() }
+    }
+
+    func peripheralManagerDidStartAdvertising(_ manager: CBPeripheralManager, error: Error?) {
+        PhonePad.trace?("phone bluetooth advertising " + (error?.localizedDescription ?? "ok"))
     }
 
     private func advertise() {
@@ -521,6 +540,7 @@ private final class PhonePadBluetoothPhone: NSObject, CBPeripheralManagerDelegat
 
     func peripheralManager(_ manager: CBPeripheralManager, central: CBCentral, didSubscribeTo characteristic: CBCharacteristic) {
         // The shortest connection interval the system allows.
+        PhonePad.trace?("phone bluetooth subscribed, notify up to \(central.maximumUpdateValueLength) bytes")
         manager.setDesiredConnectionLatency(.low, for: central)
         if !subscribers.contains(where: { $0 === central }) { subscribers.append(central) }
         manager.stopAdvertising()
@@ -528,6 +548,7 @@ private final class PhonePadBluetoothPhone: NSObject, CBPeripheralManagerDelegat
     }
 
     func peripheralManager(_ manager: CBPeripheralManager, central: CBCentral, didUnsubscribeFrom characteristic: CBCharacteristic) {
+        PhonePad.trace?("phone bluetooth unsubscribed")
         subscribers.removeAll { $0 === central }
         guard subscribers.isEmpty else { return }
         onReady?(false, 0)
@@ -576,17 +597,20 @@ private final class PhonePadBluetoothTV: NSObject, CBCentralManagerDelegate, CBP
     }
 
     func centralManagerDidUpdateState(_ central: CBCentralManager) {
+        PhonePad.trace?("tv bluetooth state \(central.state.rawValue) auth \(CBCentralManager.authorization.rawValue)")
         if central.state == .poweredOn { scan() }
     }
 
     private func scan() {
         guard let manager, manager.state == .poweredOn, phones.isEmpty, !manager.isScanning else { return }
         manager.scanForPeripherals(withServices: [PhonePad.bluetoothService])
+        PhonePad.trace?("tv bluetooth scanning")
     }
 
     func centralManager(_ central: CBCentralManager, didDiscover peripheral: CBPeripheral,
                         advertisementData: [String: Any], rssi: NSNumber) {
         guard phones[peripheral.identifier] == nil else { return }
+        PhonePad.trace?("tv bluetooth found \(advertisementData[CBAdvertisementDataLocalNameKey] ?? peripheral.identifier) rssi \(rssi)")
         phones[peripheral.identifier] = peripheral
         central.stopScan()
         peripheral.delegate = self
@@ -594,13 +618,15 @@ private final class PhonePadBluetoothTV: NSObject, CBCentralManagerDelegate, CBP
     }
 
     func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
+        PhonePad.trace?("tv bluetooth connected")
         peripheral.discoverServices([PhonePad.bluetoothService])
     }
 
-    func centralManager(_ central: CBCentralManager, didFailToConnect peripheral: CBPeripheral, error: Error?) { gone(peripheral) }
-    func centralManager(_ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral, error: Error?) { gone(peripheral) }
+    func centralManager(_ central: CBCentralManager, didFailToConnect peripheral: CBPeripheral, error: Error?) { gone(peripheral, error) }
+    func centralManager(_ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral, error: Error?) { gone(peripheral, error) }
 
-    private func gone(_ peripheral: CBPeripheral) {
+    private func gone(_ peripheral: CBPeripheral, _ error: Error? = nil) {
+        PhonePad.trace?("tv bluetooth gone " + (error?.localizedDescription ?? ""))
         phones[peripheral.identifier] = nil
         echoes[peripheral.identifier] = nil
         onGone?(peripheral)
@@ -617,6 +643,10 @@ private final class PhonePadBluetoothTV: NSObject, CBCentralManagerDelegate, CBP
             if characteristic.uuid == PhonePad.bluetoothInput { peripheral.setNotifyValue(true, for: characteristic) }
             if characteristic.uuid == PhonePad.bluetoothEcho { echoes[peripheral.identifier] = characteristic }
         }
+    }
+
+    func peripheral(_ peripheral: CBPeripheral, didUpdateNotificationStateFor characteristic: CBCharacteristic, error: Error?) {
+        PhonePad.trace?("tv bluetooth notify \(characteristic.isNotifying) " + (error?.localizedDescription ?? ""))
     }
 
     func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic, error: Error?) {
@@ -913,9 +943,12 @@ private func link(of endpoint: NWEndpoint) -> PhonePad.Link {
 /// links; the test starts when all are up, or 5 s after the first.
 enum PhonePadScript {
     static func run(seconds: Double, endpoint: NWEndpoint? = nil, links: Set<PhonePad.Link>? = nil, done: ((String) -> Void)? = nil) {
+        let lock = NSLock()
+        var trace: [String] = []
+        let began = Date()
+        PhonePad.trace = { line in lock.withLock { trace.append(String(format: "%.1fs ", Date().timeIntervalSince(began)) + line) } }
         let sender = PhonePadSender(links: links)
         sender.keepTrips = true
-        let lock = NSLock()
         var tv = ""
         var firstUp: Date?
         var start: Date?
@@ -933,7 +966,9 @@ enum PhonePadScript {
         // No TV after 30 s: say how far it got (Local Network or Bluetooth permission blocks it).
         DispatchQueue.main.asyncAfter(deadline: .now() + 30) {
             guard lock.withLock({ firstUp == nil }) else { return }
-            let json = "{\"error\": \"no Apple TV\", \"state\": \"\(lock.withLock { last })\"}"
+            let failed: [String: Any] = lock.withLock { ["error": "no Apple TV", "state": "\(last)", "trace": trace] }
+            let json = (try? JSONSerialization.data(withJSONObject: failed, options: [.sortedKeys, .prettyPrinted]))
+                .map { String(decoding: $0, as: UTF8.self) } ?? "{}"
             write(json)
             done?(json)
         }
@@ -961,7 +996,7 @@ enum PhonePadScript {
                 var result = summary(trips)
                 result.merge(["tv": lock.withLock { tv }, "seconds": seconds, "sent": s.sent, "echoed": s.echoed,
                               "lost": s.lost, "noEchoYet": s.sent - s.echoed - s.lost, "tvGaps": s.tvGaps, "tvReceived": s.tvReceived,
-                              "asked": sender.links.map(\.rawValue).sorted()]) { $1 }
+                              "asked": sender.links.map(\.rawValue).sorted(), "trace": lock.withLock { trace }]) { $1 }
                 result["links"] = Dictionary(uniqueKeysWithValues: totals.map { link, t in
                     (link.rawValue, summary(t.trips.sorted()).merging(["sent": t.sent, "echoed": t.echoed, "lost": t.lost, "via": t.via]) { $1 })
                 })

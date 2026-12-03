@@ -71,6 +71,7 @@ enum Harness {
     }
 
     static func receive(_ seconds: Double, name: String?) {
+        PhonePad.trace = { print($0); fflush(stdout) }
         let tv = PhonePadReceiver()
         tv.title = "SLUS-00031"
         // Every copy that arrives: its link, seq, the phone's send clock, arrival, and whether a copy came first.

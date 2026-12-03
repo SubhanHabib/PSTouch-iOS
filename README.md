@@ -117,10 +117,10 @@ The rows come from each game's default controls:
 
 How it works (`PhonePadLink.swift`):
 
-- The phone sends the whole pad state in a 32-byte packet as soon as anything changes, and at least every 8 ms (120 Hz), on every link it has (`PhonePad.Link`):
+- The phone sends the whole pad state in a 32-byte packet as soon as anything changes, and at least every 8 ms (120 Hz), on every link it has (`PhonePad.Link`). By default that is Wi-Fi plus Bluetooth:
   - `wifi`: UDP through the router. The TV advertises `_nfspad._udp` with Bonjour and the phone picks the first TV it finds. Packets use the Wi-Fi voice queue.
-  - `direct`: UDP over direct Wi-Fi between the two devices (AWDL), no router. Off by default until measured.
-  - `bluetooth`: Bluetooth LE. The phone is a peripheral that notifies each packet; the TV is a central. The phone asks for the shortest connection interval. The TV stops scanning while a phone is connected, so one phone at a time uses Bluetooth.
+  - `direct`: UDP over direct Wi-Fi between the two devices (AWDL), no router. Off by default: it never connected on its own, and alongside Wi-Fi its packets arrived about 340 ms late.
+  - `bluetooth`: Bluetooth LE. The phone is a peripheral that notifies a packet at most every 30 ms (`PHONEPAD_BT_MS`); the TV is a central. Every 8 ms, packets queued in the Bluetooth stack and 41 % were lost. The phone asks for the shortest connection interval. The TV stops scanning while a phone is connected, so one phone at a time uses Bluetooth.
 - Each packet carries the phone's random id and a sequence number. The TV applies the first copy to arrive, drops later copies and older packets, and counts the gaps. It sends each packet back on the link it came by. The echo gives the phone the round trip per link, and carries the game on screen, so the phone switches to that game's layout and racing buttons.
 - Each phone becomes a virtual `GCController` (`GCController.withExtendedGamepad()`). Cross is A, Circle B, Square X, Triangle Y, Start Menu, Select Options. L2 and R2 carry the pedal pressure as trigger values. The phone is announced with `.GCControllerDidConnect` and dropped after 1.5 s of silence. After each change the gamepad's `valueChangedHandler` runs on the controller's `handlerQueue`, for hosts that use handlers.
 
@@ -134,7 +134,16 @@ PhonePad.title = game.id                                // while a game is on sc
 
 Real controllers come first in `PhonePad.controllers()`, so a connected pad wins. iOS apps need `NSLocalNetworkUsageDescription` and `NSBonjourServices` (`_nfspad._udp`) in Info.plist; without the Bonjour key the launcher leaves the row out. Bluetooth is used only when the app (iOS and tvOS) has `NSBluetoothAlwaysUsageDescription`. The first time, iOS asks the player to allow the local network and Bluetooth. `PHONEPAD_LINKS=wifi,direct,bluetooth` picks the links on either side.
 
-`Tools/PhonePadHarness` tests and measures the links without a game: `check` (packet and gamepad mapping), `loopback` (two links, one phone), `receive` (a TV: lost and late inputs per link and for the first copy, also in the tvOS Simulator with `simctl spawn`) and `send`. The simulator has no Bluetooth; `make-app.sh` wraps the harness in a Mac app that can use it. On a phone, launching the app with `PHONEPAD_SCRIPT=20` runs a 20 s timed test against the first TV and writes `Documents/phonepad-script.json`. In the simulator, `TOUCH_PHONEPAD=1` opens the mode in `Tools/TouchPreview`.
+Measured on 3 Dec, with an iPad Pro M4 and an iPhone 16 Pro on home Wi-Fi and a Mac standing in for the TV (two 30 s runs each). The figure is how much of the time the TV's newest input was over 50 ms old:
+
+| Phone links | iPad | iPhone |
+| --- | --- | --- |
+| Wi-Fi | 8.6 % | 6.6 % |
+| Wi-Fi + Bluetooth (default) | 2.8 % | 1.7 % |
+| Wi-Fi + direct + Bluetooth | 3.7 % | 1.2 % |
+| Bluetooth | 25 % | 18 % |
+
+`Tools/PhonePadHarness` tests and measures the links without a game: `check` (packet and gamepad mapping), `loopback` (two links, one phone), `receive` (a TV: lost and late inputs per link and for the first copy, also in the tvOS Simulator with `simctl spawn`) and `send`. The simulator has no Bluetooth; `make-app.sh` wraps the harness in a Mac app that can use it, and registers it with LaunchServices, without which macOS blocks its local network traffic without asking. On a phone, launching the app with `PHONEPAD_SCRIPT=20` runs a 20 s timed test against the first TV and writes `Documents/phonepad-script.json`. In the simulator, `TOUCH_PHONEPAD=1` opens the mode in `Tools/TouchPreview`.
 
 ## UIKit and CMake hosts
 
