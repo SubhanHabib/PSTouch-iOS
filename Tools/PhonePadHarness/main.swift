@@ -75,6 +75,8 @@ enum Harness {
         var oneWay: [Double] = []   // same clock only when both ends run on one Mac
         var skew: [Int64] = []      // arrival minus send time, any two clocks: its spread is the uplink jitter
         var held = PhonePadPacket()
+        let dump = ProcessInfo.processInfo.environment["PHONEPAD_DUMP"] != nil   // one line per packet: pkt,seq,sent,arrived
+        tv.onPhone = { print("phone at \($0)"); fflush(stdout) }
         tv.onPacket = { p in
             let now = DispatchTime.now().uptimeNanoseconds
             if (p.buttons, p.l2, p.r2, p.axes) != (held.buttons, held.l2, held.r2, held.axes) {
@@ -83,6 +85,7 @@ enum Harness {
                 fflush(stdout)
             }
             arrivals.append(now)
+            if dump { print("pkt,\(p.seq),\(p.sent),\(now)") }
             skew.append(Int64(bitPattern: now) &- Int64(bitPattern: p.sent))
             if now > p.sent { oneWay.append(Double(now - p.sent) / 1e6) }
         }

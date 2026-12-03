@@ -347,6 +347,8 @@ public final class PhonePadReceiver {
     /// Runs on the receive queue for every input packet (tests and tools).
     public var onPacket: ((PhonePadPacket) -> Void)?
     public var onListening: ((NWEndpoint.Port) -> Void)?
+    /// Runs on the receive queue when a phone first sends (its address, for tools).
+    public var onPhone: ((NWEndpoint) -> Void)?
 
     private final class Phone {
         let connection: NWConnection
@@ -406,6 +408,7 @@ public final class PhonePadReceiver {
     private func accept(_ connection: NWConnection) {
         let phone = Phone(connection)
         phones[ObjectIdentifier(connection)] = phone
+        onPhone?(connection.endpoint)
         connection.start(queue: queue)
         receive(phone)
     }
