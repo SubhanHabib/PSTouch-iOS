@@ -18,6 +18,14 @@ public extension PhonePad {
     }
 }
 
+public extension PhonePad {
+    /// True when Info.plist lists `_nfspad._udp` in NSBonjourServices. Without it
+    /// iOS won't browse for the TV, so the launcher leaves the row out.
+    static var isDeclared: Bool {
+        (Bundle.main.object(forInfoDictionaryKey: "NSBonjourServices") as? [String])?.contains(serviceType) ?? false
+    }
+}
+
 public extension LauncherItem {
     /// "Controller for Apple TV", for the launcher's Controls on iPhone and iPad.
     static var phoneController: LauncherItem {

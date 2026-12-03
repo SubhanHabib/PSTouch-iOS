@@ -130,7 +130,7 @@ let pad = PhonePad.controllers().compactMap(\.extendedGamepad).first   // instea
 PhonePad.title = game.id                                // while a game is on screen, nil after
 ```
 
-Real controllers come first in `PhonePad.controllers()`, so a connected pad wins. iOS apps need `NSLocalNetworkUsageDescription` and `NSBonjourServices` (`_nfspad._udp`) in Info.plist. The first time, iOS asks the player to allow the local network.
+Real controllers come first in `PhonePad.controllers()`, so a connected pad wins. iOS apps need `NSLocalNetworkUsageDescription` and `NSBonjourServices` (`_nfspad._udp`) in Info.plist; without the Bonjour key the launcher leaves the row out. The first time, iOS asks the player to allow the local network.
 
 `Tools/PhonePadHarness` tests and measures the link without a game: `check` (packet and gamepad mapping), `loopback`, `receive` (a TV, also in the tvOS Simulator with `simctl spawn`) and `send`. On a phone, launching the app with `PHONEPAD_SCRIPT=20` runs a 20 s timed test against the first TV and writes `Documents/phonepad-script.json`. In the simulator, `TOUCH_PHONEPAD=1` opens the mode in `Tools/TouchPreview`.
 
