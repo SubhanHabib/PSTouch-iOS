@@ -55,7 +55,8 @@ private final class PhonePadModel: ObservableObject {
             case .connected(let tv):
                 let trip = stats.echoed == 0 ? "" : String(format: " · %.0f ms", stats.median)
                 let lost = stats.lost == 0 ? "" : " · \(stats.lost) lost"
-                self.status = tv + trip + lost
+                let via = PhonePad.Link.allCases.filter(stats.links.contains).map(\.label).joined(separator: " + ")
+                self.status = tv + " · " + via + trip + lost
             }
             let game = title.isEmpty ? nil : title
             if game != self.title { self.title = game }

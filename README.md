@@ -113,13 +113,15 @@ The rows come from each game's default controls:
 
 ## iPhone as the Apple TV controller
 
-"Controller for Apple TV" in the launcher's Controls (iPhone and iPad) turns the phone into the pad for a game on an Apple TV. It's a mode of each app, not a separate app, so it uses no extra install slot. The phone shows the game's touch controller full screen, analog pedals included. A small line at the bottom shows the TV's name, the round trip and any lost packets. The Menu button asks to stop.
+"Controller for Apple TV" in the launcher's Controls (iPhone and iPad) turns the phone into the pad for a game on an Apple TV. It's a mode of each app, not a separate app, so it uses no extra install slot. The phone shows the game's touch controller full screen, analog pedals included. A small line at the bottom shows the TV's name, the links in use, the round trip and any lost packets. The Menu button asks to stop.
 
 How it works (`PhonePadLink.swift`):
 
-- The TV advertises `_nfspad._udp` with Bonjour. The phone picks the first TV it finds.
-- The phone sends the whole pad state in a 32-byte UDP packet as soon as anything changes, and at least every 8 ms (120 Hz). Each packet carries a sequence number. Packets use the Wi-Fi voice queue, and peer to peer Wi-Fi is off.
-- The TV keeps only the newest packet, counts the gaps, and sends each packet back. The echo gives the phone the round trip, and carries the game on screen, so the phone switches to that game's layout and racing buttons.
+- The phone sends the whole pad state in a 32-byte packet as soon as anything changes, and at least every 8 ms (120 Hz), on every link it has (`PhonePad.Link`):
+  - `wifi`: UDP through the router. The TV advertises `_nfspad._udp` with Bonjour and the phone picks the first TV it finds. Packets use the Wi-Fi voice queue.
+  - `direct`: UDP over direct Wi-Fi between the two devices (AWDL), no router. Off by default until measured.
+  - `bluetooth`: Bluetooth LE. The phone is a peripheral that notifies each packet; the TV is a central. The phone asks for the shortest connection interval. The TV stops scanning while a phone is connected, so one phone at a time uses Bluetooth.
+- Each packet carries the phone's random id and a sequence number. The TV applies the first copy to arrive, drops later copies and older packets, and counts the gaps. It sends each packet back on the link it came by. The echo gives the phone the round trip per link, and carries the game on screen, so the phone switches to that game's layout and racing buttons.
 - Each phone becomes a virtual `GCController` (`GCController.withExtendedGamepad()`). Cross is A, Circle B, Square X, Triangle Y, Start Menu, Select Options. L2 and R2 carry the pedal pressure as trigger values. The phone is announced with `.GCControllerDidConnect` and dropped after 1.5 s of silence. After each change the gamepad's `valueChangedHandler` runs on the controller's `handlerQueue`, for hosts that use handlers.
 
 A host needs three lines:
@@ -130,9 +132,9 @@ let pad = PhonePad.controllers().compactMap(\.extendedGamepad).first   // instea
 PhonePad.title = game.id                                // while a game is on screen, nil after
 ```
 
-Real controllers come first in `PhonePad.controllers()`, so a connected pad wins. iOS apps need `NSLocalNetworkUsageDescription` and `NSBonjourServices` (`_nfspad._udp`) in Info.plist; without the Bonjour key the launcher leaves the row out. The first time, iOS asks the player to allow the local network.
+Real controllers come first in `PhonePad.controllers()`, so a connected pad wins. iOS apps need `NSLocalNetworkUsageDescription` and `NSBonjourServices` (`_nfspad._udp`) in Info.plist; without the Bonjour key the launcher leaves the row out. Bluetooth is used only when the app (iOS and tvOS) has `NSBluetoothAlwaysUsageDescription`. The first time, iOS asks the player to allow the local network and Bluetooth. `PHONEPAD_LINKS=wifi,direct,bluetooth` picks the links on either side.
 
-`Tools/PhonePadHarness` tests and measures the link without a game: `check` (packet and gamepad mapping), `loopback`, `receive` (a TV, also in the tvOS Simulator with `simctl spawn`) and `send`. On a phone, launching the app with `PHONEPAD_SCRIPT=20` runs a 20 s timed test against the first TV and writes `Documents/phonepad-script.json`. In the simulator, `TOUCH_PHONEPAD=1` opens the mode in `Tools/TouchPreview`.
+`Tools/PhonePadHarness` tests and measures the links without a game: `check` (packet and gamepad mapping), `loopback` (two links, one phone), `receive` (a TV: lost and late inputs per link and for the first copy, also in the tvOS Simulator with `simctl spawn`) and `send`. The simulator has no Bluetooth; `make-app.sh` wraps the harness in a Mac app that can use it. On a phone, launching the app with `PHONEPAD_SCRIPT=20` runs a 20 s timed test against the first TV and writes `Documents/phonepad-script.json`. In the simulator, `TOUCH_PHONEPAD=1` opens the mode in `Tools/TouchPreview`.
 
 ## UIKit and CMake hosts
 

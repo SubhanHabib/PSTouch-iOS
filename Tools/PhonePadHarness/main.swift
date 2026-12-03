@@ -2,13 +2,15 @@
 //
 //   swiftc -O -parse-as-library Tools/PhonePadHarness/main.swift Sources/RecompGamepadUI/PhonePadLink.swift -o phonepad
 //   ./phonepad check                 packet and gamepad mapping
-//   ./phonepad loopback 10           phone and TV in one process over 127.0.0.1
-//   ./phonepad receive 60 [name]     a TV: advertise over Bonjour, print what arrives
+//   ./phonepad loopback 10           phone and TV in one process, two links over 127.0.0.1
+//   ./phonepad receive 60 [name]     a TV: listen on every link (PHONEPAD_LINKS), print what arrives per link
 //   ./phonepad send 30 [host port]   a phone: the timed test against a TV
 //
 // Build it for the tvOS Simulator (-target arm64-apple-tvos17.0-simulator
 // -sdk $(xcrun --sdk appletvsimulator --show-sdk-path)) and run it with
-// `xcrun simctl spawn <tv> ./phonepad receive 60`.
+// `xcrun simctl spawn <tv> ./phonepad receive 60`. The simulator has no Bluetooth.
+// For Bluetooth on a Mac, run it from an app bundle whose Info.plist has
+// NSBluetoothAlwaysUsageDescription (Tools/PhonePadHarness/make-app.sh).
 import Foundation
 import GameController
 import Network
@@ -40,7 +42,7 @@ enum Harness {
 
     static func check() {
         var p = PhonePadPacket()
-        p.seq = 0xFFFF_FFF0; p.sent = 123_456_789_012; p.buttons = 0b1010_0000_1000_0001
+        p.phone = 0xBEEF; p.seq = 0xFFFF_FFF0; p.sent = 123_456_789_012; p.buttons = 0b1010_0000_1000_0001
         p.axes = [-32768, 32767, -1, 12345]; p.l2 = 0; p.r2 = 200
         expect(p.encoded.count == 32, "input is 32 bytes")
         expect(PhonePadPacket(p.encoded) == p, "input round trip")
@@ -71,26 +73,25 @@ enum Harness {
     static func receive(_ seconds: Double, name: String?) {
         let tv = PhonePadReceiver()
         tv.title = "SLUS-00031"
-        var arrivals: [UInt64] = []
-        var oneWay: [Double] = []   // same clock only when both ends run on one Mac
-        var skew: [Int64] = []      // arrival minus send time, any two clocks: its spread is the uplink jitter
+        // Every copy that arrives: its link, seq, the phone's send clock, arrival, and whether a copy came first.
+        var arrivals: [(link: PhonePad.Link, seq: UInt32, sent: UInt64, at: UInt64, dup: Bool)] = []
         var held = PhonePadPacket()
-        let dump = ProcessInfo.processInfo.environment["PHONEPAD_DUMP"] != nil   // one line per packet: pkt,seq,sent,arrived
-        tv.onPhone = { print("phone at \($0)"); fflush(stdout) }
-        tv.onPacket = { p in
+        let dump = ProcessInfo.processInfo.environment["PHONEPAD_DUMP"] != nil   // one line per copy: pkt,link,seq,sent,arrived,dup
+        tv.onPhone = { address, link in print("phone at \(address) via \(link.rawValue)"); fflush(stdout) }
+        tv.onPacket = { p, link, dup in
             let now = DispatchTime.now().uptimeNanoseconds
-            if (p.buttons, p.l2, p.r2, p.axes) != (held.buttons, held.l2, held.r2, held.axes) {
+            if !dup, (p.buttons, p.l2, p.r2, p.axes) != (held.buttons, held.l2, held.r2, held.axes) {
                 held = p
                 print(String(format: "input buttons=0x%04x l2=%d r2=%d sticks=%@", p.buttons, p.l2, p.r2, p.axes.map(String.init).joined(separator: ",")))
                 fflush(stdout)
             }
-            arrivals.append(now)
-            if dump { print("pkt,\(p.seq),\(p.sent),\(now)") }
-            skew.append(Int64(bitPattern: now) &- Int64(bitPattern: p.sent))
-            if now > p.sent { oneWay.append(Double(now - p.sent) / 1e6) }
+            arrivals.append((link, p.seq, p.sent, now, dup))
+            if dump { print("pkt,\(link.rawValue),\(p.seq),\(p.sent),\(now),\(dup ? 1 : 0)") }
         }
-        tv.onListening = { print("listening on port \($0) as \(name ?? "this device")"); fflush(stdout) }
-        tv.start(name: name)
+        // PHONEPAD_LINKS picks the TV's links; all of them by default.
+        let links = ProcessInfo.processInfo.environment["PHONEPAD_LINKS"] == nil ? Set(PhonePad.Link.allCases) : PhonePad.defaultLinks
+        tv.onListening = { print("listening on port \($0) as \(name ?? "this device"), links \(links.map(\.rawValue).sorted().joined(separator: ","))"); fflush(stdout) }
+        tv.start(name: name, links: links)
         var connected = 0
         NotificationCenter.default.addObserver(forName: .GCControllerDidConnect, object: nil, queue: nil) { _ in connected += 1; print("phone connected") }
         NotificationCenter.default.addObserver(forName: .GCControllerDidDisconnect, object: nil, queue: nil) { _ in print("phone disconnected") }
@@ -100,25 +101,11 @@ enum Harness {
         tick.setEventHandler {
             elapsed += 1
             let s = tv.stats
-            if s.received > 0 { print("t=\(Int(elapsed))s phones=\(s.phones) received=\(s.received) gaps=\(s.gaps) stale=\(s.stale)"); fflush(stdout) }
+            if s.received > 0 { print("t=\(Int(elapsed))s phones=\(s.phones) received=\(s.received) duplicates=\(s.duplicates) gaps=\(s.gaps) stale=\(s.stale)"); fflush(stdout) }
             guard elapsed >= seconds else { return }
             tick.cancel()
-            let gapsMs = zip(arrivals.dropFirst(), arrivals).map { Double($0 - $1) / 1e6 }.sorted()
-            func q(_ p: Double) -> Double { gapsMs.isEmpty ? 0 : gapsMs[min(gapsMs.count - 1, Int(Double(gapsMs.count) * p))] }
-            print(String(format: "TV summary: received=%d gaps=%d stale=%d connects=%d arrival gap median=%.1fms p99=%.1fms max=%.1fms",
-                         s.received, s.gaps, s.stale, connected, q(0.5), q(0.99), gapsMs.last ?? 0))
-            let w = oneWay.sorted()
-            if !w.isEmpty, w[w.count / 2] < 1000 {
-                print(String(format: "one way (same Mac clock): median=%.2fms p99=%.2fms max=%.1fms over50=%d first10=%@",
-                             w[w.count / 2], w[min(w.count - 1, Int(Double(w.count) * 0.99))], w.last!, w.filter { $0 > 50 }.count,
-                             oneWay.prefix(10).map { String(format: "%.0f", $0) }.joined(separator: ",")))
-            }
-            if let low = skew.min() {
-                let late = skew.map { Double($0 - low) / 1e6 }.sorted()
-                func at(_ p: Double) -> Double { late[min(late.count - 1, Int(Double(late.count) * p))] }
-                print(String(format: "one way above the fastest packet (phone to TV, any clocks): median=%.1fms p95=%.1fms p99=%.1fms max=%.1fms over20=%d over50=%d of %d",
-                             at(0.5), at(0.95), at(0.99), late.last!, late.filter { $0 > 20 }.count, late.filter { $0 > 50 }.count, late.count))
-            }
+            print("TV summary: received=\(s.received) duplicates=\(s.duplicates) gaps=\(s.gaps) stale=\(s.stale) connects=\(connected)")
+            report(arrivals)
             fflush(stdout)
             exit(0)
         }
@@ -126,28 +113,63 @@ enum Harness {
         dispatchMain()
     }
 
+    /// Lateness is arrival minus the phone's send time, above the fastest copy
+    /// of the run (the two clocks differ by a fixed offset), so links compare
+    /// on one baseline. "first" is the first copy of each seq, what the game gets.
+    static func report(_ arrivals: [(link: PhonePad.Link, seq: UInt32, sent: UInt64, at: UInt64, dup: Bool)]) {
+        guard let low = arrivals.map({ Int64(bitPattern: $0.at) &- Int64(bitPattern: $0.sent) }).min() else { print("nothing arrived"); return }
+        func late(_ a: (link: PhonePad.Link, seq: UInt32, sent: UInt64, at: UInt64, dup: Bool)) -> Double {
+            Double((Int64(bitPattern: a.at) &- Int64(bitPattern: a.sent)) - low) / 1e6
+        }
+        func line(_ label: String, _ set: [(link: PhonePad.Link, seq: UInt32, sent: UInt64, at: UInt64, dup: Bool)], extra: String) {
+            let seqs = Set(set.map(\.seq))
+            guard let lo = seqs.min(), let hi = seqs.max() else { return }
+            let span = Int(hi - lo) + 1
+            let lost = span - seqs.count
+            var firstLate: [UInt32: Double] = [:]
+            for a in set { let l = late(a); if firstLate[a.seq].map({ l < $0 }) ?? true { firstLate[a.seq] = l } }
+            let l = firstLate.values.sorted()
+            func q(_ p: Double) -> Double { l[min(l.count - 1, Int(Double(l.count) * p))] }
+            let n = Double(l.count)
+            print(String(format: "%@ seqs=%d lost=%d (%.2f%%) late median=%.1fms p95=%.1fms p99=%.1fms max=%.0fms over20=%.2f%% over50=%.2f%%%@",
+                         label, l.count, lost, 100 * Double(lost) / Double(span), q(0.5), q(0.95), q(0.99), l.last!,
+                         100 * Double(l.filter { $0 > 20 }.count) / n, 100 * Double(l.filter { $0 > 50 }.count) / n, extra))
+        }
+        for link in PhonePad.Link.allCases {
+            let on = arrivals.filter { $0.link == link }
+            guard !on.isEmpty else { continue }
+            let firsts = on.filter { !$0.dup }.count
+            line(String(format: "link %-9@", link.rawValue), on, extra: String(format: " first=%.1f%%", 100 * Double(firsts) / Double(on.count)))
+        }
+        line("first copy    ", arrivals, extra: "")
+    }
+
     static func loopback(_ seconds: Double) {
         let tv = PhonePadReceiver()
         tv.title = "SLUS-00031"
         var last: PhonePadPacket?
-        tv.onPacket = { last = $0 }
+        tv.onPacket = { p, _, dup in if !dup { last = p } }
         tv.onListening = { port in
-            PhonePadScript.run(seconds: seconds, endpoint: .hostPort(host: "127.0.0.1", port: port)) { json in
+            // Both Wi-Fi links to one address: two flows from one phone, as on a device with two links.
+            PhonePadScript.run(seconds: seconds, endpoint: .hostPort(host: "127.0.0.1", port: port), links: [.wifi, .direct]) { json in
                 print(json)
                 let s = tv.stats
-                print("TV: received=\(s.received) gaps=\(s.gaps) stale=\(s.stale) phones=\(s.phones)")
+                print("TV: received=\(s.received) duplicates=\(s.duplicates) gaps=\(s.gaps) stale=\(s.stale) phones=\(s.phones)")
                 if let pad = tv.controllers.first?.extendedGamepad, let last {
                     expect(abs(pad.leftThumbstick.xAxis.value - Float(last.axes[0]) / 32767) < 0.001, "TV pad matches the last packet")
                     expect(abs(pad.rightTrigger.value - Float(last.r2) / 255) < 0.01, "TV R2 matches the last pedal")
                 }
+                expect(s.phones == 1, "two links make one phone")
+                expect(s.duplicates > s.received / 2, "second copies are dropped (\(s.duplicates) of \(s.received))")
                 expect(s.received > 0 && json.contains("\"echoed\""), "echoes came back")
+                expect(json.contains("\"direct\"") && json.contains("\"wifi\""), "round trips per link")
                 DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
                     expect(tv.controllers.isEmpty, "phone removed after it stops")
                     exit(failed ? 1 : 0)
                 }
             }
         }
-        tv.start(name: "PhonePad loopback", port: .any)
+        tv.start(name: "PhonePad loopback", port: .any, links: [.wifi])
         dispatchMain()
     }
 }
