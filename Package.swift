@@ -3,7 +3,7 @@ import PackageDescription
 
 let package = Package(
     name: "RecompGamepad",
-    platforms: [.iOS(.v16), .macOS(.v13)],
+    platforms: [.iOS(.v16), .macOS(.v13), .tvOS(.v17)],
     products: [
         .library(name: "RecompLauncherUI", targets: ["RecompLauncherUI"]),
         .library(name: "RecompGamepadCore", targets: ["RecompGamepadCore"]),

@@ -53,7 +53,7 @@ public struct TouchController {
     }
 }
 
-#if os(iOS)
+#if os(iOS) || os(tvOS)
 extension TouchController: UIViewRepresentable {
     public func makeUIView(context: Context) -> RGPControllerView { RGPControllerView(frame: .zero) }
     public func updateUIView(_ pad: RGPControllerView, context: Context) { update(pad) }

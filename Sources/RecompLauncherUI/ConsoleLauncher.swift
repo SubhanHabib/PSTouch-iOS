@@ -89,10 +89,14 @@ public struct ConsoleLauncher: View {
     }
 
     public var body: some View {
+        #if os(tvOS)
+        nativeScreen  // tvOS has no WebKit, so every console uses the native screen.
+        #else
         if generation == .ps1 { nativeScreen }
         // The page fills the screen, under the camera and home bar too; its CSS keeps
         // the content inside env(safe-area-inset-*), so no black strips are left.
         else { WebDashboard(screen: self).ignoresSafeArea().background(Color.black.ignoresSafeArea()) }
+        #endif
     }
 
     private var ps1Tint: Color { Color(red: 0.10, green: 0.17, blue: 0.32) }

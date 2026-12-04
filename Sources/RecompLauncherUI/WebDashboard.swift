@@ -1,3 +1,5 @@
+// No WebKit on tvOS: the launcher uses its native screen there.
+#if !os(tvOS)
 import GameController
 import SwiftUI
 import WebKit
@@ -149,3 +151,4 @@ struct WebDashboard: DashboardRepresentable {
     static func dismantleNSView(_ web: WKWebView, coordinator: Coordinator) { stop(web, coordinator) }
     #endif
 }
+#endif

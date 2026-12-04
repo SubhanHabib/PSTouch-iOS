@@ -235,7 +235,9 @@ static const uint16_t kFaceMasks[] = {RGPButtonTriangle, RGPButtonCircle, RGPBut
     CGFloat scale = NSScreen.mainScreen.backingScaleFactor;
 #else
     CGFloat scale = UIScreen.mainScreen.scale;
+#if !TARGET_OS_TV
     self.multipleTouchEnabled = YES;
+#endif
     self.opaque = NO;
     self.backgroundColor = UIColor.clearColor;
     self.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
@@ -458,7 +460,7 @@ static int extraIcon(const char *label) {
     [self redraw];
 #if TARGET_OS_OSX
     _accessibleMenu.accessibilityFrame = [self.window convertRectToScreen:[self convertRect:_menuRect toView:nil]];
-#else
+#elif TARGET_OS_IOS
     [self updateAccessibility];
 #endif
 }
@@ -1187,12 +1189,12 @@ static const CGFloat kPedalLight = 0.1, kPedalFull = 0.85;
     [CATransaction setDisableActions:YES];
     [self applyHidden];
     [CATransaction commit];
-#if !TARGET_OS_OSX
+#if TARGET_OS_IOS
     [self updateAccessibility];
 #endif
 }
 
-#if !TARGET_OS_OSX
+#if TARGET_OS_IOS
 - (void)setButtonLabels:(NSDictionary<NSString *, NSString *> *)labels {
     if ([_buttonLabels isEqualToDictionary:labels]) return;
     _buttonLabels = [labels copy];

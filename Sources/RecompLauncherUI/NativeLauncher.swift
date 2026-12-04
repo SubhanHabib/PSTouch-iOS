@@ -1,6 +1,6 @@
 import SwiftUI
 
-#if os(iOS)
+#if canImport(UIKit)
 import UIKit
 private typealias NativeHost = UIHostingController<ConsoleLauncher>
 #else

@@ -28,7 +28,7 @@ public struct PerformanceStats {
     public static func setDetail(_ text: String) { RGPPerfSetDetail(text) }
 }
 
-#if os(iOS)
+#if os(iOS) || os(tvOS)
 public final class PerformanceStatsHost: UIView {
     private let stats = RGPStatsView(frame: .zero)
     override init(frame: CGRect) {
