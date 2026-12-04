@@ -1,6 +1,6 @@
 import Metal
 import SwiftUI
-import RecompGamepadCore
+import PortKitCore
 
 /// Small performance text (fps, frame times, CPU, memory, heat) in the top-left
 /// corner, inside the safe area. It fills the space it is given and lets every

@@ -3,8 +3,8 @@ import UIKit
 
 // The launchers call this before a game starts: it syncs, and when both devices have new saves it asks the
 // player which to keep (Siri Remote works on Apple TV) instead of picking for them.
-extension RecompSaveSync {
-    @objc public func prepareAsking(slot: String, directory: URL, completion: @escaping (RecompSaveSyncResult) -> Void) {
+extension PortKitSaveSync {
+    @objc public func prepareAsking(slot: String, directory: URL, completion: @escaping (PortKitSaveSyncResult) -> Void) {
         prepare(slot: slot, directory: directory) { result in
             guard result.kind == .conflict, let top = Self.topController() else { completion(result); return }
             let when = DateFormatter(); when.dateStyle = .medium; when.timeStyle = .short
@@ -22,7 +22,7 @@ extension RecompSaveSync {
         }
     }
 
-    public func prepareAsking(slot: String, directory: URL) async -> RecompSaveSyncResult {
+    public func prepareAsking(slot: String, directory: URL) async -> PortKitSaveSyncResult {
         await withCheckedContinuation { done in
             DispatchQueue.main.async { self.prepareAsking(slot: slot, directory: directory) { done.resume(returning: $0) } }
         }
@@ -39,8 +39,8 @@ extension RecompSaveSync {
 import AppKit
 
 // Mac: the same question as an alert, attached to the launcher window when there is one.
-extension RecompSaveSync {
-    @objc public func prepareAsking(slot: String, directory: URL, completion: @escaping (RecompSaveSyncResult) -> Void) {
+extension PortKitSaveSync {
+    @objc public func prepareAsking(slot: String, directory: URL, completion: @escaping (PortKitSaveSyncResult) -> Void) {
         prepare(slot: slot, directory: directory) { result in
             guard result.kind == .conflict else { completion(result); return }
             let when = DateFormatter(); when.dateStyle = .medium; when.timeStyle = .short
@@ -58,7 +58,7 @@ extension RecompSaveSync {
         }
     }
 
-    public func prepareAsking(slot: String, directory: URL) async -> RecompSaveSyncResult {
+    public func prepareAsking(slot: String, directory: URL) async -> PortKitSaveSyncResult {
         await withCheckedContinuation { done in
             DispatchQueue.main.async { self.prepareAsking(slot: slot, directory: directory) { done.resume(returning: $0) } }
         }

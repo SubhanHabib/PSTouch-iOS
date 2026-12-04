@@ -1,5 +1,5 @@
 import SwiftUI
-import RecompGamepadCore
+import PortKitCore
 
 public struct TouchController {
     private let separatePanel: Bool

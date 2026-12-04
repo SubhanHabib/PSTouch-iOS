@@ -1,6 +1,6 @@
 import Foundation
-import RecompGamepadCore
-import RecompLauncherUI
+import PortKitCore
+import PortKitLauncher
 
 /// The saved touch layout choice: one global default, plus an optional choice
 /// for each game. Views that show the choice observe `shared` so they redraw

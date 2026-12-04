@@ -5,9 +5,9 @@ import UIKit
 import AppKit
 #endif
 
-// The launcher's "Sync saves" setting. Every app shows the same row: RecompSavesUI's LauncherItem.syncSavesFolder
+// The launcher's "Sync saves" setting. Every app shows the same row: PortKitSavesUI's LauncherItem.syncSavesFolder
 // for the Swift launchers, these two members for the Objective-C one (PS3).
-extension RecompSaveSync {
+extension PortKitSaveSync {
     /// Where saves go, for the row's detail: "iCloud", a folder's name, both, or "Off".
     @objc public var settingDetail: String {
         switch (cloudAvailable, folderName) {
@@ -40,10 +40,10 @@ extension RecompSaveSync {
     #if os(iOS)
     private func chooseFolderOnMain(_ completion: @escaping (Bool) -> Void) {
         guard let top = Self.topController() else { completion(false); return }
-        guard let folder = folderName else { RecompSaveFolderPicker.present(from: top, completion: completion); return }
+        guard let folder = folderName else { PortKitSaveFolderPicker.present(from: top, completion: completion); return }
         let alert = UIAlertController(title: "Sync saves", message: explain(folder), preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: "Choose another folder", style: .default) { _ in
-            RecompSaveFolderPicker.present(from: top, completion: completion)
+            PortKitSaveFolderPicker.present(from: top, completion: completion)
         })
         alert.addAction(UIAlertAction(title: "Stop syncing", style: .destructive) { _ in self.forgetFolder(); completion(true) })
         alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in completion(false) })

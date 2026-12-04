@@ -1,5 +1,5 @@
 import XCTest
-import RecompGamepadCore
+import PortKitCore
 
 final class ControlsTests: XCTestCase {
     func testPortraitFoldAndOverlay() {

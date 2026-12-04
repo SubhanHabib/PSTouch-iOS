@@ -1,4 +1,6 @@
-# RecompGamepad
+# PortKit
+
+PortKit was called RecompGamepad, and its save sync was the separate RecompSaves package. Saved settings keep their old `UserDefaults` keys (`RGP…`, `RecompSaves.…`), so players keep their choices after the rename.
 
 Console-style touch controls, screen layouts and PS1, PS2 and PS3 style menus for game ports on iPhone, iPad, iPhone Duo and Mac. Any app can use it. The NFS PS1, PS2 and PS3 ports are the first users.
 
@@ -6,21 +8,21 @@ The package owns the D-pad arrows, button and stick placement, simultaneous touc
 
 | Product | What it gives you |
 | --- | --- |
-| `RecompGamepadCore` | Native touch controller view, screen layout and input conversion (Objective-C, usable from C and C++) |
-| `RecompGamepadUI` | SwiftUI wrappers: `GameControllerSurface` and `TouchController` |
-| `RecompLauncherUI` | PS1, PS2 and PS3 style libraries, launch transitions and in-game menus, plus a C bridge |
-| `RecompSaves` | Cross-device saves through iCloud or a Files folder |
-| `RecompSavesUI` | The launcher's "Sync saves" row |
+| `PortKitCore` | Native touch controller view, screen layout and input conversion (Objective-C, usable from C and C++) |
+| `PortKitUI` | SwiftUI wrappers: `GameControllerSurface` and `TouchController` |
+| `PortKitLauncher` | PS1, PS2 and PS3 style libraries, launch transitions and in-game menus, plus a C bridge |
+| `PortKitSaves` | Cross-device saves through iCloud or a Files folder |
+| `PortKitSavesUI` | The launcher's "Sync saves" row |
 
 See `ROADMAP.md` for planned work and `THIRD_PARTY_NOTICES.md` for the parts that are not MIT.
 
 ## Adding the package
 
-With Swift Package Manager, add `https://github.com/SubhanHabib/RecompGamepad.git`. Pin a tagged version once one exists. You can also check the repository out beside your app and add it as a local package. The NFS PS1 and PS2 XcodeGen projects do that at `../RecompGamepad`.
+With Swift Package Manager, add `https://github.com/SubhanHabib/PortKit.git`. Pin a tagged version once one exists. You can also check the repository out beside your app and add it as a local package. The NFS PS1 and PS2 XcodeGen projects do that at `../PortKit`.
 
 ## SwiftUI hosts
 
-Use the `RecompGamepadUI` product for the views and `RecompGamepadCore` for native input conversions.
+Use the `PortKitUI` product for the views and `PortKitCore` for native input conversions.
 
 ```swift
 GameControllerSurface {
@@ -65,7 +67,7 @@ The choice is saved in `UserDefaults`: `RGPTouchLayout` holds the default and `R
 
 ### Racing buttons for each game
 
-Each game has one row in `Sources/RecompGamepadCore/RacingControls.m`. A row lists the PlayStation button for gas, brake, e-brake, nitro, camera, look back, gear up, gear down, an extra button, pause, and menu accept and back. To change a control, edit its column. A 0 leaves that control off the screen. A row matches a PS1 module id or a PS2/PS3 serial, ignoring case and punctuation. Games without a row get Cross for gas, Square for brake and D-pad steering.
+Each game has one row in `Sources/PortKitCore/RacingControls.m`. A row lists the PlayStation button for gas, brake, e-brake, nitro, camera, look back, gear up, gear down, an extra button, pause, and menu accept and back. To change a control, edit its column. A 0 leaves that control off the screen. A row matches a PS1 module id or a PS2/PS3 serial, ignoring case and punctuation. Games without a row get Cross for gas, Square for brake and D-pad steering.
 
 Gas is not the same button everywhere. The PS1 and PS2 games use Cross for gas and Square for brake. The PS3 games use R2 and L2.
 
@@ -149,11 +151,11 @@ Measured on 3 Dec, with an iPad Pro M4 and an iPhone 16 Pro on home Wi-Fi and a 
 
 ## UIKit and CMake hosts
 
-Use `add_subdirectory("../RecompGamepad" RecompGamepad)`, link `RecompGamepadCore`, and import `RecompGamepadCore.h`. In the enclosing view's layout pass, `RGPLayoutForView` supplies the game frame, controller frame and separate-panel flag. Place an `RGPControllerView` in the controller frame and set `separatePanel` from the flag. The PS3 launcher uses this path with its existing Metal surface.
+Use `add_subdirectory("../PortKit" PortKit)`, link `PortKitCore`, and import `PortKitCore.h`. In the enclosing view's layout pass, `RGPLayoutForView` supplies the game frame, controller frame and separate-panel flag. Place an `RGPControllerView` in the controller frame and set `separatePanel` from the flag. The PS3 launcher uses this path with its existing Metal surface.
 
 ## Libraries, launch transitions and in-game menus
 
-Add the `RecompLauncherUI` product to the host. Set the generation once for each screen and supply actions using stable identifiers. Rows in the same group appear together. The launcher handles navigation, controller selection, import progress, Reduce Motion and the transition into the game. The host supplies disc metadata and performs imports, settings changes and game execution.
+Add the `PortKitLauncher` product to the host. Set the generation once for each screen and supply actions using stable identifiers. Rows in the same group appear together. The launcher handles navigation, controller selection, import progress, Reduce Motion and the transition into the game. The host supplies disc metadata and performs imports, settings changes and game execution.
 
 ```swift
 ConsoleLauncher(.ps2, items: [
@@ -162,7 +164,7 @@ ConsoleLauncher(.ps2, items: [
 ])
 ```
 
-Pass `menu: true` with the current game's actions to present the matching overlay. Objective-C++ hosts can use the C bridge in `include/RecompLauncher.h`. The PS3 app uses that bridge on iOS and macOS.
+Pass `menu: true` with the current game's actions to present the matching overlay. Objective-C++ hosts can use the C bridge in `include/PortKitLauncher.h`. The PS3 app uses that bridge on iOS and macOS.
 
 The PS2 host runs the actual ps2ui BootScreen, MainMenu, SystemConfiguration and VersionInformation components, plus an app-specific Browser built from its Disc, Cube, IconTile and HintBar components. The shared package contains the compiled offline assets and upstream notices. To regenerate them, run `npm ci && npm run build` in `Tools/PS2Dashboard`. The build script pins [ps2ui](https://github.com/t1mdurden/ps2ui/tree/5de03578b2d8c525c7598cc11e2fa1730589ccfa).
 
@@ -202,7 +204,7 @@ The host reports from its render code. Call `countWhenShown(drawable)` (`RGPPerf
 
 ## Cross-device saves
 
-Before a game starts, `RecompSaveSync.prepare` brings in newer saves from another device. While it runs
+Before a game starts, `PortKitSaveSync.prepare` brings in newer saves from another device. While it runs
 (`watch`, every 90 s) and when it stops (`stopWatching`), `push` sends this device's saves out. Resuming means
 from the last in-game save; the game's own save files move, not a memory snapshot.
 
@@ -210,7 +212,7 @@ Where saves go, depending on how the app was signed:
 
 | Store | Works for | Needs |
 |---|---|---|
-| iCloud (CloudKit, private database) | builds signed by a team that owns the container | `RecompCloudKitContainer` in Info.plist plus the iCloud entitlement |
+| iCloud (CloudKit, private database) | builds signed by a team that owns the container | `PortKitCloudKitContainer` in Info.plist plus the iCloud entitlement |
 | A folder picked in the Files app | every sideloaded iPhone/iPad/Mac build, free Apple IDs included | nothing; pick a folder in iCloud Drive (or Google Drive, Dropbox) |
 
 Apple TV has no Files app, so a re-signed TV build syncs only through CloudKit or a nearby iPhone/iPad (to come).
@@ -218,8 +220,8 @@ Apple TV has no Files app, so a re-signed TV build syncs only through CloudKit o
 When both devices changed the same game since the last sync, `prepare` returns `.conflict` and nothing is
 replaced until the player picks a side (`resolve`). Replaced saves are kept under `Save backups/<game>` (newest 3).
 
-Swift hosts add the `RecompSaves` product, plus `RecompSavesUI` for the launcher row. CMake hosts get the
-`RecompSaves` library and `RecompSaves-Swift.h` from `add_subdirectory`. `swift test` covers two devices sharing one folder.
+Swift hosts add the `PortKitSaves` product, plus `PortKitSavesUI` for the launcher row. CMake hosts get the
+`PortKitSaves` library and `PortKitSaves-Swift.h` from `add_subdirectory`. `swift test` covers two devices sharing one folder.
 
 ## Verification
 
@@ -228,9 +230,9 @@ Run these commands from this directory on macOS with Xcode 27.2.
 ```sh
 swift test
 xcrun clang -fobjc-arc -framework AppKit -framework QuartzCore \
-    -I Sources/RecompGamepadCore/include Tests/ControllerContacts.m \
-    Sources/RecompGamepadCore/*.m -o /tmp/recomp-gamepad-contacts
-/tmp/recomp-gamepad-contacts
+    -I Sources/PortKitCore/include Tests/ControllerContacts.m \
+    Sources/PortKitCore/*.m -o /tmp/portkit-contacts
+/tmp/portkit-contacts
 ```
 
 The native touch view began as the author's inFAMOUSreborn iOS controller at `7da6c1e3`. The NFS PS1 implementation at `694ab95` added vector arrows, Mac support and the portrait/Duo layout.

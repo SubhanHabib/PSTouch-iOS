@@ -4,15 +4,15 @@ name: TouchPreview
 options:
   deploymentTarget: {iOS: "16.0"}
 packages:
-  RecompGamepad: {path: ../..}
+  PortKit: {path: ../..}
 targets:
   TouchPreview:
     type: application
     platform: iOS
     sources: [TouchPreview.swift]
     dependencies:
-      - {package: RecompGamepad, product: RecompGamepadUI}
-      - {package: RecompGamepad, product: RecompGamepadCore}
+      - {package: PortKit, product: PortKitUI}
+      - {package: PortKit, product: PortKitCore}
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: org.nfsrecomp.touchpreview

@@ -38,8 +38,8 @@ The host app lists the options and handles each change. The package draws them i
 - Replace `PS3Dashboard/xmb.css` and `PS3Dashboard/images/` with original work. They come from an unlicensed project (see `THIRD_PARTY_NOTICES.md`).
 - Check that no Sony system assets, sounds or fonts are included.
 - Tag a first version, for example `0.1.0`.
-- Move the NFS ports from the sibling folder (`../RecompGamepad`) to the tagged GitHub URL.
+- Move the NFS ports from the sibling folder (`../PortKit`) to the tagged GitHub URL.
 
 ## Working on this repository
 
-The NFS PS1, PS2 and PS3 ports currently build against this folder directly at `../RecompGamepad`. A change here takes effect in their next build. Do UI work on a branch or in a separate clone, and merge it once the ports still build.
+The NFS PS1, PS2 and PS3 ports currently build against this folder directly at `../PortKit`. A change here takes effect in their next build. Do UI work on a branch or in a separate clone, and merge it once the ports still build.

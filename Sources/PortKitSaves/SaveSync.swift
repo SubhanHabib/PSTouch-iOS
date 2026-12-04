@@ -10,23 +10,23 @@ import UIKit
 //
 // Resuming means "from the last in-game save": the game's own save files move, not a snapshot of memory.
 
-@objc public enum RecompSaveSyncKind: Int {
+@objc public enum PortKitSaveSyncKind: Int {
     case upToDate, uploaded, restored, conflict, offline, off, failed
 }
 
-@objc public final class RecompSaveSyncResult: NSObject {
-    @objc public let kind: RecompSaveSyncKind
+@objc public final class PortKitSaveSyncResult: NSObject {
+    @objc public let kind: PortKitSaveSyncKind
     @objc public let message: String
     @objc public let otherDevice: String?
     @objc public let otherDate: Date?
     @objc public let localDate: Date?
-    init(_ kind: RecompSaveSyncKind, _ message: String, otherDevice: String? = nil, otherDate: Date? = nil, localDate: Date? = nil) {
+    init(_ kind: PortKitSaveSyncKind, _ message: String, otherDevice: String? = nil, otherDate: Date? = nil, localDate: Date? = nil) {
         self.kind = kind; self.message = message; self.otherDevice = otherDevice; self.otherDate = otherDate; self.localDate = localDate
     }
 }
 
-@objc public final class RecompSaveSync: NSObject {
-    @objc public static let shared = RecompSaveSync()
+@objc public final class PortKitSaveSync: NSObject {
+    @objc public static let shared = PortKitSaveSync()
 
     private let defaults: UserDefaults
     private let worker = Worker()
@@ -72,7 +72,7 @@ import UIKit
     // MARK: Before a game starts
 
     // Call before the game opens its saves. Never while it is running: a restore replaces the folder.
-    @objc public func prepare(slot: String, directory: URL, completion: @escaping (RecompSaveSyncResult) -> Void) {
+    @objc public func prepare(slot: String, directory: URL, completion: @escaping (PortKitSaveSyncResult) -> Void) {
         let stores = stores()
         Task {
             let result = await worker.run { await self.reconcile(slot, directory, stores, keepThisDevice: nil) }
@@ -81,7 +81,7 @@ import UIKit
     }
 
     // After a conflict: the player chose which device's saves to keep. The other copy stays in "Save backups".
-    @objc public func resolve(slot: String, directory: URL, keepThisDevice: Bool, completion: @escaping (RecompSaveSyncResult) -> Void) {
+    @objc public func resolve(slot: String, directory: URL, keepThisDevice: Bool, completion: @escaping (PortKitSaveSyncResult) -> Void) {
         let stores = stores()
         Task {
             let result = await worker.run { await self.reconcile(slot, directory, stores, keepThisDevice: keepThisDevice) }
@@ -110,14 +110,14 @@ import UIKit
         }
     }
 
-    func pushNow(slot: String, directory: URL, settled: TimeInterval = 0, stores: [SaveStore]? = nil) async -> RecompSaveSyncResult {
+    func pushNow(slot: String, directory: URL, settled: TimeInterval = 0, stores: [SaveStore]? = nil) async -> PortKitSaveSyncResult {
         let stores = stores ?? self.stores()
         return await worker.run {
             if settled > 0, let last = self.latestChange(in: directory), Date().timeIntervalSince(last) < settled {
-                return RecompSaveSyncResult(.upToDate, "Saves still being written")
+                return PortKitSaveSyncResult(.upToDate, "Saves still being written")
             }
             let r = await self.upload(slot, directory, stores, onlyIfChanged: true)
-            if r.kind != .upToDate { NSLog("RecompSaves %@: %@", slot, r.message) }
+            if r.kind != .upToDate { NSLog("PortKitSaves %@: %@", slot, r.message) }
             return r
         }
     }
@@ -147,7 +147,7 @@ import UIKit
 
     // MARK: The work
 
-    private func syncedKey(_ slot: String) -> String { "RecompSaves.synced.\(slot)" }
+    private func syncedKey(_ slot: String) -> String { "RecompSaves.synced.\(slot)" }  // old name kept: no false "which saves?" prompts
 
     static var deviceName: String {
         #if canImport(UIKit)
@@ -157,20 +157,20 @@ import UIKit
         #endif
     }
 
-    private func upload(_ slot: String, _ directory: URL, _ stores: [SaveStore], onlyIfChanged: Bool) async -> RecompSaveSyncResult {
+    private func upload(_ slot: String, _ directory: URL, _ stores: [SaveStore], onlyIfChanged: Bool) async -> PortKitSaveSyncResult {
         do {
             let hash = try SaveArchive.contentHash(of: directory)
-            if hash.isEmpty { return RecompSaveSyncResult(.upToDate, "No saves yet") }
+            if hash.isEmpty { return PortKitSaveSyncResult(.upToDate, "No saves yet") }
             if onlyIfChanged {
                 let base = defaults.string(forKey: syncedKey(slot))
-                if base == hash { return RecompSaveSyncResult(.upToDate, "Saves already synced") }
+                if base == hash { return PortKitSaveSyncResult(.upToDate, "Saves already synced") }
                 // Another device saved since this one last synced (this game started offline, say): never write
                 // over its saves from inside a game. The next start finds both changed and asks the player.
                 for store in stores {
                     let found: SaveManifest?
                     do { found = try await withTimeout(10) { try await store.manifest(for: slot) } } catch { continue }
                     guard let other = found, other.hash != base, other.hash != hash else { continue }
-                    return RecompSaveSyncResult(.conflict, "Saves not sent: \(other.device) has newer saves. You'll be asked which to keep next time.",
+                    return PortKitSaveSyncResult(.conflict, "Saves not sent: \(other.device) has newer saves. You'll be asked which to keep next time.",
                                                 otherDevice: other.device, otherDate: other.modified)
                 }
             }
@@ -184,19 +184,19 @@ import UIKit
                 do { try await withTimeout(60) { try await store.upload(slot, archive: archive, manifest: manifest) }; sent.append(store.name) }
                 catch { failed.append("\(store.name): \(error.localizedDescription)") }
             }
-            if sent.isEmpty { return RecompSaveSyncResult(.offline, "Saves not sent. " + failed.joined(separator: "; ")) }
+            if sent.isEmpty { return PortKitSaveSyncResult(.offline, "Saves not sent. " + failed.joined(separator: "; ")) }
             defaults.set(hash, forKey: syncedKey(slot))
-            return RecompSaveSyncResult(.uploaded, "Saves sent to " + sent.joined(separator: " and "))
+            return PortKitSaveSyncResult(.uploaded, "Saves sent to " + sent.joined(separator: " and "))
         } catch {
-            return RecompSaveSyncResult(.failed, "Saves not sent: \(error.localizedDescription)")
+            return PortKitSaveSyncResult(.failed, "Saves not sent: \(error.localizedDescription)")
         }
     }
 
-    private func reconcile(_ slot: String, _ directory: URL, _ stores: [SaveStore], keepThisDevice: Bool?) async -> RecompSaveSyncResult {
-        if stores.isEmpty { return RecompSaveSyncResult(.off, "Save sync is off") }
+    private func reconcile(_ slot: String, _ directory: URL, _ stores: [SaveStore], keepThisDevice: Bool?) async -> PortKitSaveSyncResult {
+        if stores.isEmpty { return PortKitSaveSyncResult(.off, "Save sync is off") }
         let local: String
         do { local = try SaveArchive.contentHash(of: directory) }
-        catch { return RecompSaveSyncResult(.failed, "Cannot read this device's saves: \(error.localizedDescription)") }
+        catch { return PortKitSaveSyncResult(.failed, "Cannot read this device's saves: \(error.localizedDescription)") }
         let base = defaults.string(forKey: syncedKey(slot))
 
         // The newest copy any store holds. Stores that cannot be reached are skipped, not fatal.
@@ -208,14 +208,14 @@ import UIKit
             guard let m = found else { continue }
             if newest == nil || m.modified > newest!.1.modified { newest = (store, m) }
         }
-        if reached == 0 { return RecompSaveSyncResult(.offline, "Could not reach iCloud or the save folder; playing with this device's saves") }
+        if reached == 0 { return PortKitSaveSyncResult(.offline, "Could not reach iCloud or the save folder; playing with this device's saves") }
 
         guard let (store, remote) = newest else {
-            return local.isEmpty ? RecompSaveSyncResult(.upToDate, "No saves yet") : await upload(slot, directory, stores, onlyIfChanged: false)
+            return local.isEmpty ? PortKitSaveSyncResult(.upToDate, "No saves yet") : await upload(slot, directory, stores, onlyIfChanged: false)
         }
         if remote.hash == local {
             defaults.set(local, forKey: syncedKey(slot))
-            return RecompSaveSyncResult(.upToDate, "Saves match \(remote.device)")
+            return PortKitSaveSyncResult(.upToDate, "Saves match \(remote.device)")
         }
         let localChanged = !local.isEmpty && local != base
         let remoteChanged = remote.hash != base
@@ -225,7 +225,7 @@ import UIKit
         case (nil, false, _): takeRemote = true                 // nothing new here
         case (nil, true, false): takeRemote = false             // only this device moved on
         case (nil, true, true):
-            return RecompSaveSyncResult(.conflict, "Both this device and \(remote.device) have new saves",
+            return PortKitSaveSyncResult(.conflict, "Both this device and \(remote.device) have new saves",
                                         otherDevice: remote.device, otherDate: remote.modified, localDate: latestChange(in: directory))
         }
         if !takeRemote { return await upload(slot, directory, stores, onlyIfChanged: false) }
@@ -234,11 +234,11 @@ import UIKit
         defer { try? FileManager.default.removeItem(at: archive) }
         do {
             guard let got = try await withTimeout(120, { try await store.download(slot, to: archive) }) else {
-                return RecompSaveSyncResult(.failed, "\(store.name) lost the saves while downloading")
+                return PortKitSaveSyncResult(.failed, "\(store.name) lost the saves while downloading")
             }
             try SaveArchive.restore(archive, into: directory)
             let now = try SaveArchive.contentHash(of: directory)
-            guard now == got.hash else { return RecompSaveSyncResult(.failed, "Downloaded saves did not match; kept a backup") }
+            guard now == got.hash else { return PortKitSaveSyncResult(.failed, "Downloaded saves did not match; kept a backup") }
             defaults.set(now, forKey: syncedKey(slot))
             // Bring the other stores level, so iCloud and the folder hold the same copy.
             for other in stores where other.name != store.name {
@@ -246,9 +246,9 @@ import UIKit
                     try? await withTimeout(60) { try await other.upload(slot, archive: archive, manifest: got) }
                 }
             }
-            return RecompSaveSyncResult(.restored, "Saves from \(got.device)", otherDevice: got.device, otherDate: got.modified)
+            return PortKitSaveSyncResult(.restored, "Saves from \(got.device)", otherDevice: got.device, otherDate: got.modified)
         } catch {
-            return RecompSaveSyncResult(.failed, "Could not bring in saves from \(remote.device): \(error.localizedDescription)")
+            return PortKitSaveSyncResult(.failed, "Could not bring in saves from \(remote.device): \(error.localizedDescription)")
         }
     }
 

@@ -1,18 +1,18 @@
 import XCTest
-@testable import RecompSaves
+@testable import PortKitSaves
 
 // Two devices sharing one save folder (stands in for an iCloud Drive folder).
 final class SyncTests: XCTestCase {
     var root: URL!
     override func setUpWithError() throws {
-        root = FileManager.default.temporaryDirectory.appendingPathComponent("RecompSavesTests-\(UUID().uuidString)")
+        root = FileManager.default.temporaryDirectory.appendingPathComponent("PortKitSavesTests-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: root.appendingPathComponent("shared"), withIntermediateDirectories: true)
     }
     override func tearDownWithError() throws { try? FileManager.default.removeItem(at: root) }
 
-    func device(_ name: String) -> (RecompSaveSync, URL) {
-        let defaults = UserDefaults(suiteName: "RecompSavesTests.\(name).\(UUID().uuidString)")!
-        let sync = RecompSaveSync(defaults: defaults)
+    func device(_ name: String) -> (PortKitSaveSync, URL) {
+        let defaults = UserDefaults(suiteName: "PortKitSavesTests.\(name).\(UUID().uuidString)")!
+        let sync = PortKitSaveSync(defaults: defaults)
         sync.storesOverride = [FolderStore(folder: root.appendingPathComponent("shared"))]
         return (sync, root.appendingPathComponent("\(name)/MemoryCards/carbon"))
     }
@@ -22,8 +22,8 @@ final class SyncTests: XCTestCase {
         try Data(text.utf8).write(to: url)
     }
     func read(_ dir: URL, file: String = "card.ps2") -> String? { try? String(contentsOf: dir.appendingPathComponent(file)) }
-    func prepare(_ s: RecompSaveSync, _ dir: URL, keep: Bool? = nil) -> RecompSaveSyncResult {
-        let e = expectation(description: "sync"); var out: RecompSaveSyncResult!
+    func prepare(_ s: PortKitSaveSync, _ dir: URL, keep: Bool? = nil) -> PortKitSaveSyncResult {
+        let e = expectation(description: "sync"); var out: PortKitSaveSyncResult!
         if let keep { s.resolve(slot: "ps2.carbon", directory: dir, keepThisDevice: keep) { out = $0; e.fulfill() } }
         else { s.prepare(slot: "ps2.carbon", directory: dir) { out = $0; e.fulfill() } }
         wait(for: [e], timeout: 30); return out

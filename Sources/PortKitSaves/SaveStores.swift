@@ -24,7 +24,7 @@ protocol SaveStore {
 // so check the signing profile first and stay off CloudKit when it does not grant the container.
 enum CloudAccess {
     static var container: String? {
-        guard let id = Bundle.main.object(forInfoDictionaryKey: "RecompCloudKitContainer") as? String, !id.isEmpty else { return nil }
+        guard let id = Bundle.main.object(forInfoDictionaryKey: "PortKitCloudKitContainer") as? String, !id.isEmpty else { return nil }
         #if targetEnvironment(simulator)
         return nil
         #else
@@ -91,7 +91,7 @@ final class CloudStore: SaveStore {
 final class FolderStore: SaveStore {
     let name: String
     private let folder: URL
-    static let bookmarkKey = "RecompSaves.folderBookmark"
+    static let bookmarkKey = "RecompSaves.folderBookmark"  // old package name kept: players keep their picked folder
 
     init?(defaults: UserDefaults = .standard) {
         guard let bookmark = defaults.data(forKey: Self.bookmarkKey) else { return nil }

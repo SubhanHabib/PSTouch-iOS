@@ -1,8 +1,8 @@
 #if os(iOS)
 import SwiftUI
 import UIKit
-import RecompGamepadCore
-import RecompLauncherUI
+import PortKitCore
+import PortKitLauncher
 
 public extension PhonePad {
     /// Shows the touch controller full screen and sends it to the Apple TV.

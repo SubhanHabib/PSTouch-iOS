@@ -1,5 +1,5 @@
 import SwiftUI
-import RecompGamepadCore
+import PortKitCore
 
 /// Supplies the game's available area and puts the controls in their own panel when split.
 public struct GameControllerSurface<Picture: View, Controls: View>: View {

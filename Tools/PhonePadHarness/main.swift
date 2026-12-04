@@ -1,6 +1,6 @@
 // Checks and measures the phone controller link without a game.
 //
-//   swiftc -O -parse-as-library Tools/PhonePadHarness/main.swift Sources/RecompGamepadUI/PhonePadLink.swift -o phonepad
+//   swiftc -O -parse-as-library Tools/PhonePadHarness/main.swift Sources/PortKitUI/PhonePadLink.swift -o phonepad
 //   ./phonepad check                 packet and gamepad mapping
 //   ./phonepad loopback 10           phone and TV in one process, two links over 127.0.0.1
 //   ./phonepad receive 60 [name]     a TV: listen on every link (PHONEPAD_LINKS), print what arrives per link

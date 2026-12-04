@@ -1,6 +1,6 @@
 import Foundation
-import RecompGamepadCore
-import RecompLauncherUI
+import PortKitCore
+import PortKitLauncher
 
 /// The menu rows for `GameSettings.shared`: the same settings in the launcher
 /// (before a game) and in the pause menu (during a game). Observe `shared` in

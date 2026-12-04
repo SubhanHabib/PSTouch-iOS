@@ -1,5 +1,5 @@
 import XCTest
-import RecompGamepadCore
+import PortKitCore
 
 private let phone = CGSize(width: 874, height: 402)       // iPhone landscape overlay
 private let portrait = CGSize(width: 402, height: 437)    // iPhone portrait panel

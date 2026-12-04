@@ -1,4 +1,4 @@
-#import "RecompGamepadCore.h"
+#import "PortKitCore.h"
 
 NSNotificationName const RGPGameSettingsDidChangeNotification = @"RGPGameSettingsDidChange";
 NSString *const RGPGameSettingKeyInfo = @"key";

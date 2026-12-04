@@ -1,5 +1,5 @@
 // Based on the UIKit pad used by NFSPS3Recomp (inFAMOUSreborn, 7da6c1e).
-#import "RecompGamepadCore.h"
+#import "PortKitCore.h"
 #import <QuartzCore/QuartzCore.h>
 #import <ctype.h>
 #import <math.h>

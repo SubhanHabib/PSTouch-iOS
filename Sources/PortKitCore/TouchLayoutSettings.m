@@ -1,4 +1,4 @@
-#import "RecompGamepadCore.h"
+#import "PortKitCore.h"
 
 NSString *const RGPTouchLayoutKey = @"RGPTouchLayout";
 NSNotificationName const RGPTouchLayoutDidChangeNotification = @"RGPTouchLayoutDidChange";

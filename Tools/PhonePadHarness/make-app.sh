@@ -10,7 +10,7 @@ cd "${0:A:h}/../.."
 out=${1:?output directory}
 app=$out/PhonePadHarness.app
 rm -rf $app && mkdir -p $app/Contents/MacOS
-xcrun swiftc -O -parse-as-library Tools/PhonePadHarness/main.swift Sources/RecompGamepadUI/PhonePadLink.swift -o $app/Contents/MacOS/phonepad
+xcrun swiftc -O -parse-as-library Tools/PhonePadHarness/main.swift Sources/PortKitUI/PhonePadLink.swift -o $app/Contents/MacOS/phonepad
 cat > $app/Contents/Info.plist <<'EOF'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
