@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(RecompGamepad LANGUAGES OBJC)
+project(RecompGamepad LANGUAGES C OBJC)
 add_library(RecompGamepadCore STATIC
     Sources/RecompGamepadCore/ControllerView.m
     Sources/RecompGamepadCore/GameSettings.m
@@ -51,3 +51,23 @@ add_custom_target(RecompLauncherArchive DEPENDS "${launcher_archive}")
 add_library(RecompLauncherUI STATIC IMPORTED GLOBAL)
 set_target_properties(RecompLauncherUI PROPERTIES IMPORTED_LOCATION "${launcher_archive}")
 add_dependencies(RecompLauncherUI RecompLauncherArchive)
+
+# Cross-device saves: a Swift static library plus an Objective-C header (RecompSaves-Swift.h) for
+# Objective-C++ hosts such as the PS3 launcher. Built with swiftc directly, like the launcher above.
+file(GLOB saves_sources CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/Sources/RecompSaves/*.swift")
+set(saves_archive "${CMAKE_CURRENT_BINARY_DIR}/libRecompSaves.a")
+set(saves_header_dir "${CMAKE_CURRENT_BINARY_DIR}/include")
+add_custom_command(OUTPUT "${saves_archive}" "${saves_header_dir}/RecompSaves-Swift.h"
+    COMMAND ${CMAKE_COMMAND} -E make_directory "${saves_header_dir}"
+    COMMAND xcrun swiftc -swift-version 5 -O -parse-as-library -emit-library -static
+        -module-name RecompSaves -sdk "${CMAKE_OSX_SYSROOT}"
+        -target "${launcher_arch}-apple-${launcher_os}${CMAKE_OSX_DEPLOYMENT_TARGET}${launcher_variant}"
+        -emit-objc-header -emit-objc-header-path "${saves_header_dir}/RecompSaves-Swift.h"
+        ${saves_sources} -o "${saves_archive}"
+    DEPENDS ${saves_sources} VERBATIM)
+add_custom_target(RecompSavesArchive DEPENDS "${saves_archive}")
+add_library(RecompSaves STATIC IMPORTED GLOBAL)
+set_target_properties(RecompSaves PROPERTIES IMPORTED_LOCATION "${saves_archive}"
+    INTERFACE_INCLUDE_DIRECTORIES "${saves_header_dir}"
+    INTERFACE_LINK_LIBRARIES "-framework CloudKit")
+add_dependencies(RecompSaves RecompSavesArchive)

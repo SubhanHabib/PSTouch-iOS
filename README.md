@@ -9,6 +9,8 @@ The package owns the D-pad arrows, button and stick placement, simultaneous touc
 | `RecompGamepadCore` | Native touch controller view, screen layout and input conversion (Objective-C, usable from C and C++) |
 | `RecompGamepadUI` | SwiftUI wrappers: `GameControllerSurface` and `TouchController` |
 | `RecompLauncherUI` | PS1, PS2 and PS3 style libraries, launch transitions and in-game menus, plus a C bridge |
+| `RecompSaves` | Cross-device saves through iCloud or a Files folder |
+| `RecompSavesUI` | The launcher's "Sync saves" row |
 
 See `ROADMAP.md` for planned work and `THIRD_PARTY_NOTICES.md` for the parts that are not MIT.
 
@@ -197,6 +199,27 @@ A tap moves to the next choice. The PS2 dashboard also offers the full list and 
 `PerformanceStats()` (SwiftUI) or `RGPStatsView` (UIKit, AppKit) shows small text in the top-left corner: fps, the worst frame gap, game frames, GPU time, CPU, memory, heat and a line the host sets. Touches pass through it. Store the on/off switch under `PerformanceStats.settingKey` (`RGPPerformanceStatsKey`) so every app uses the same Bool.
 
 The host reports from its render code. Call `countWhenShown(drawable)` (`RGPPerfCountWhenShown`) before presenting, `gameFrame(drawn:)` after each game frame, `gpuTime(_:)` from the command buffer's completed handler, and `setDetail(_:)` when the render size or upscaler changes. While no stats view is on screen, `countWhenShown` does nothing.
+
+## Cross-device saves
+
+Before a game starts, `RecompSaveSync.prepare` brings in newer saves from another device. While it runs
+(`watch`, every 90 s) and when it stops (`stopWatching`), `push` sends this device's saves out. Resuming means
+from the last in-game save; the game's own save files move, not a memory snapshot.
+
+Where saves go, depending on how the app was signed:
+
+| Store | Works for | Needs |
+|---|---|---|
+| iCloud (CloudKit, private database) | builds signed by a team that owns the container | `RecompCloudKitContainer` in Info.plist plus the iCloud entitlement |
+| A folder picked in the Files app | every sideloaded iPhone/iPad/Mac build, free Apple IDs included | nothing; pick a folder in iCloud Drive (or Google Drive, Dropbox) |
+
+Apple TV has no Files app, so a re-signed TV build syncs only through CloudKit or a nearby iPhone/iPad (to come).
+
+When both devices changed the same game since the last sync, `prepare` returns `.conflict` and nothing is
+replaced until the player picks a side (`resolve`). Replaced saves are kept under `Save backups/<game>` (newest 3).
+
+Swift hosts add the `RecompSaves` product, plus `RecompSavesUI` for the launcher row. CMake hosts get the
+`RecompSaves` library and `RecompSaves-Swift.h` from `add_subdirectory`. `swift test` covers two devices sharing one folder.
 
 ## Verification
 
