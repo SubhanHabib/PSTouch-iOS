@@ -23,8 +23,10 @@ private func screen(_ model: NSDictionary, _ respond: @escaping (String) -> Void
                                 chosen: (row["value"] as? NSNumber)?.intValue ?? -1,
                                 choose: { respond("\(id)=\($0)") }) { respond(id) }
         }
+        // "enabled": false is an information row (Storage "Free space"): shown, not tappable.
+        let enabled = (row["enabled"] as? NSNumber)?.boolValue ?? true
         return LauncherItem(id, title, detail: detail, icon: row["icon"] as? String ?? "opticaldisc",
-                            group: group, playable: play) { respond(id) }
+                            group: group, playable: play, action: enabled ? { respond(id) } : nil)
     }
     return ConsoleLauncher(.ps3, title: model["title"] as? String ?? "", items: rows,
                            message: model["message"] as? String ?? "", progress: model["progress"] as? Double,

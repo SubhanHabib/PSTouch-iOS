@@ -196,7 +196,7 @@ public struct ConsoleLauncher: View {
     private func categoryLabel(_ group: String, active: Bool, icon showIcon: Bool) -> some View {
         let games = group == "Game"
         let icon = games ? (menu ? "pause.circle" : "opticaldisc")
-            : ["Graphics": "display", "Controls": "gamecontroller"][group] ?? "memorychip"
+            : ["Graphics": "display", "Controls": "gamecontroller", "Storage": "internaldrive"][group] ?? "memorychip"
         let name = games && !menu ? "Disc Library" : group
         return Group {
             if showIcon { Label(name, systemImage: icon) } else { Text(name) }

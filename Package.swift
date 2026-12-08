@@ -18,7 +18,7 @@ let package = Package(
         .target(name: "PortKitUI", dependencies: ["PortKitCore", "PortKitLauncher"]),
         .target(name: "PortKitSaves", linkerSettings: [.linkedFramework("CloudKit")]),
         .target(name: "PortKitSavesUI", dependencies: ["PortKitSaves", "PortKitUI"]),
-        .testTarget(name: "PortKitTests", dependencies: ["PortKitCore"]),
+        .testTarget(name: "PortKitTests", dependencies: ["PortKitCore", "PortKitLauncher"]),
         .testTarget(name: "PortKitContactTests", dependencies: ["PortKitCore"]),
         .testTarget(name: "PortKitSavesTests", dependencies: ["PortKitSaves"]),
     ]

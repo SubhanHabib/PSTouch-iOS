@@ -39,7 +39,8 @@ set(launcher_sources
     "${CMAKE_CURRENT_SOURCE_DIR}/Sources/PortKitLauncher/ConsoleLauncher.swift"
     "${CMAKE_CURRENT_SOURCE_DIR}/Sources/PortKitLauncher/ConsoleBackdrop.swift"
     "${CMAKE_CURRENT_SOURCE_DIR}/Sources/PortKitLauncher/WebDashboard.swift"
-    "${CMAKE_CURRENT_SOURCE_DIR}/Sources/PortKitLauncher/NativeLauncher.swift")
+    "${CMAKE_CURRENT_SOURCE_DIR}/Sources/PortKitLauncher/NativeLauncher.swift"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Sources/PortKitLauncher/GameStorage.swift")
 set(launcher_archive "${CMAKE_CURRENT_BINARY_DIR}/libPortKitLauncher.a")
 add_custom_command(OUTPUT "${launcher_archive}"
     COMMAND xcrun swiftc -swift-version 5 -O -parse-as-library -emit-library -static
