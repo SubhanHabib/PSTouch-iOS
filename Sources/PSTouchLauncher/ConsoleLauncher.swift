@@ -74,7 +74,7 @@ public struct ConsoleLauncher: View {
     @State private var pending: Task<Void, Never>?
     private static var booted = Set<Int>()
 
-    /// True shows the PS3 menu drawn in Swift; false the older one drawn as a web page.
+    /// True shows the PS2 and PS3 menus drawn in Swift; false the older ones drawn as web pages.
     public static var nativeMenus = false
 
     public init(_ generation: ConsoleGeneration, title: String = "", items: [LauncherItem],
@@ -120,6 +120,7 @@ public struct ConsoleLauncher: View {
         #else
         if generation == .ps1 { nativeScreen }
         else if generation == .ps3 && Self.nativeMenus { PS3Menu(screen: self) }
+        else if generation == .ps2 && Self.nativeMenus { PS2Menu(screen: self) }
         // The page fills the screen, under the camera and home bar too; its CSS keeps
         // the content inside env(safe-area-inset-*), so no black strips are left.
         else { WebDashboard(screen: self).ignoresSafeArea().background(Color.black.ignoresSafeArea()) }
@@ -293,8 +294,11 @@ public struct ConsoleLauncher: View {
     private func row(_ item: LauncherItem, active: Bool, _ k: CGFloat) -> some View {
         Button { activate(item) } label: {
             HStack(spacing: 14 * k) {
-                Image(systemName: item.icon).font(.system(size: 26 * k, weight: .light))
-                    .frame(width: 42 * k).foregroundStyle(Color.indigo)
+                Group {
+                    if let art = item.artwork {     // a memory card icon: its pixels stay square
+                        Image(decorative: art, scale: 1).resizable().interpolation(.none).scaledToFit()
+                    } else { Image(systemName: item.icon).font(.system(size: 26 * k, weight: .light)) }
+                }.frame(width: 42 * k, height: item.artwork == nil ? nil : 42 * k).foregroundStyle(Color.indigo)
                 VStack(alignment: .leading, spacing: 2 * k) {
                     Text(item.title).font(.system(size: 19 * k, weight: .semibold)).multilineTextAlignment(.leading)
                     if !item.detail.isEmpty {

@@ -1,4 +1,5 @@
 #pragma once
+#import <CoreGraphics/CoreGraphics.h>
 #import <Foundation/Foundation.h>
 
 #ifdef __cplusplus
@@ -17,6 +18,11 @@ NSArray<NSDictionary *> *RGPStorageRows(NSArray<NSDictionary *> *games, NSString
 BOOL RGPStorageHandle(NSString *rowID);
 // Called on the main thread when a size arrives or a delete ends: rebuild the rows then.
 void RGPStorageSetObserver(void (^_Nullable changed)(void));
+
+// The picture on the player's own disc (an image file or an unpacked folder), drawn in this console's
+// menu style. `console` is 1, 2 or 3. Calls back on the main thread; NULL when the disc holds none.
+// Pass it to a row as "artwork". Shown by the PS1 menu and the native PS2 and PS3 menus.
+void RGPDiscArt(NSInteger console, NSString *identifier, NSString *disc, void (^done)(CGImageRef _Nullable image));
 NS_ASSUME_NONNULL_END
 #ifdef __cplusplus
 }

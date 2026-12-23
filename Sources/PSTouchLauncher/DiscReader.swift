@@ -48,7 +48,7 @@ final class DiscReader {
             let letters = Int(list[at + 32])
             defer { at += length }
             guard letters > 1, 33 + letters <= length else { continue }     // 0 and 1 are this folder and its parent
-            let name = path + String(decoding: list[at + 33..<at + 33 + letters], as: UTF8.self).split(separator: ";")[0].uppercased()
+            let name = path + String(decoding: list[at + 33..<at + 33 + letters], as: UTF8.self).prefix { $0 != ";" }.uppercased()
             let file = File(sector: list.int32(at + 2), size: list.int32(at + 10))
             if list[at + 25] & 2 == 0 { files[name] = file } else if depth < 8 { walk(file, name + "/", depth + 1) }
         }

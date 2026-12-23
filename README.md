@@ -170,6 +170,14 @@ The PS2 host runs the actual ps2ui BootScreen, MainMenu, SystemConfiguration and
 
 The PS3 host uses the stylesheet, category icons and wave video from [xmb-on-web](https://github.com/menonparik/xmb-on-web/tree/c0f45bd8b78b097e068b9d928e42d3e4201695a3). The local adapter (`host.js`, `host.css`) maps the XMB to installed games, imports and graphics settings. That upstream snapshot has no license file, so its files are placeholders and will be replaced before the repository is public. Both dashboards work offline and receive game metadata through WebKit.
 
+### Native PS2 and PS3 menus
+
+`ConsoleLauncher.nativeMenus = true` replaces both web menus with SwiftUI ones that keep the same look. The PS3 icons and wave are drawn in code. They work in portrait and landscape and at iPad size, and take swipes, the back swipe from the left edge, keyboards and controllers. The setting is off by default for now.
+
+### Disc art
+
+`DiscArt.icon(.ps2, id:, disc:)` reads the picture on the player's own disc and redraws it in the menu's style, on the device. Set the result as `LauncherItem.artwork`. Objective-C hosts call `RGPDiscArt` and pass the image as `artwork` in a row. The app ships no game art. Nil means the disc has no picture the package can read, and the menu shows its own icon.
+
 ## Game settings menu
 
 Declare each setting once with `GameSettings.shared` (`RGPGameSettings` in Objective-C). The same rows then appear in the launcher before a game and in the pause menu during one. Touch controls and performance stats are built in, so every app gets them with no extra code.
