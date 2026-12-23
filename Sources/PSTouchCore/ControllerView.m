@@ -472,7 +472,7 @@ static CGPathRef arrowPath(CGRect r, int arrow) {
 // Select, the menu and Start: three icons in one row, all the same white.
 static void drawTopIcon(CAShapeLayer *layer, int icon, CGRect r, CGFloat u) {
     const Icon *ic = &kIcons[icon];
-    const CGFloat w = ic->size * u;
+    const CGFloat w = MIN(ic->size * u, 0.6 * r.size.width);
     const CGColorRef white = [PadColor colorWithWhite:1 alpha:0.9].CGColor;
     assignPath(layer, iconPath(icon, centered(CGPointMake(CGRectGetMidX(r), CGRectGetMidY(r)), w, w * ic->h / ic->w)));
     layer.fillColor = ic->fill ? white : NULL;
@@ -667,6 +667,7 @@ static CGRect handArea(CGRect safe, CGFloat u) {
     [self add:CGRectMake(R - sw, T, sw, sh) mask:RGPButtonR1 label:"R1" name:"R1" shape:SHAPE_PILL slide:SLIDE_NONE];
     [self add:CGRectMake(R - 2 * sw - 0.3 * u, T, sw, sh) mask:RGPButtonR2 label:"R2" name:"R2" shape:SHAPE_PILL slide:SLIDE_NONE];
 
+    _unit = u;
     /* Select, the menu, Start */
     [self addTopRow:CGPointMake(W / 2, top + 0.3 * u) size:CGSizeMake(1.05 * u, 0.6 * u) gap:0.2 * u];
 
@@ -716,6 +717,7 @@ static CGRect handArea(CGRect safe, CGFloat u) {
     [self add:CGRectOffset(l1, sw+0.16*u, 0) mask:RGPButtonL2 label:"L2" name:"L2" shape:SHAPE_PILL slide:SLIDE_NONE];
     [self add:r1 mask:RGPButtonR1 label:"R1" name:"R1" shape:SHAPE_PILL slide:SLIDE_NONE];
     [self add:CGRectOffset(r1, -sw-0.16*u, 0) mask:RGPButtonR2 label:"R2" name:"R2" shape:SHAPE_PILL slide:SLIDE_NONE];
+    _unit = u;
     /* Select, the menu, Start: between the shoulders where they fit, else under them */
     const BOOL fits = w - 2*(inset+2*sw+0.16*u) >= 3.7*u;
     [self addTopRow:CGPointMake(middle, top+inset+(fits ? sh/2 : sh+0.55*u)) size:CGSizeMake(1.0*u, 0.64*u) gap:0.15*u];
