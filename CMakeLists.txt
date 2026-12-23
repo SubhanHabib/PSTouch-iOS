@@ -38,7 +38,6 @@ endif()
 set(launcher_sources
     "${CMAKE_CURRENT_SOURCE_DIR}/Sources/PSTouchLauncher/ConsoleLauncher.swift"
     "${CMAKE_CURRENT_SOURCE_DIR}/Sources/PSTouchLauncher/ConsoleBackdrop.swift"
-    "${CMAKE_CURRENT_SOURCE_DIR}/Sources/PSTouchLauncher/WebDashboard.swift"
     "${CMAKE_CURRENT_SOURCE_DIR}/Sources/PSTouchLauncher/NativeLauncher.swift"
     "${CMAKE_CURRENT_SOURCE_DIR}/Sources/PSTouchLauncher/GameStorage.swift"
     "${CMAKE_CURRENT_SOURCE_DIR}/Sources/PSTouchLauncher/MenuInput.swift"
@@ -48,6 +47,7 @@ set(launcher_sources
     "${CMAKE_CURRENT_SOURCE_DIR}/Sources/PSTouchLauncher/PS2Menu.swift"
     "${CMAKE_CURRENT_SOURCE_DIR}/Sources/PSTouchLauncher/PS2Objects.swift"
     "${CMAKE_CURRENT_SOURCE_DIR}/Sources/PSTouchLauncher/DiscArt.swift"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Sources/PSTouchLauncher/DiscIcons.swift"
     "${CMAKE_CURRENT_SOURCE_DIR}/Sources/PSTouchLauncher/DiscReader.swift")
 set(launcher_archive "${CMAKE_CURRENT_BINARY_DIR}/libPSTouchLauncher.a")
 add_custom_command(OUTPUT "${launcher_archive}"

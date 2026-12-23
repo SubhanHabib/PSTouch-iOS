@@ -300,7 +300,10 @@ struct PS2Boot: View {
     static let length = 4.8
     var started: Date
     var fixed: Double?              // draws one moment, for pictures
-    private static let towers = (1...9).map { 0.32 + (sin(Double($0) * 2.4) * 0.5 + 0.5) * 0.66 }
+    private static let towers: [Double] = (1...9).map { (n: Int) -> Double in
+        let wave: Double = sin(Double(n) * 2.4)
+        return 0.32 + (wave * 0.5 + 0.5) * 0.66
+    }
     private static func chance(_ seed: Int) -> Double { let x = sin(Double(seed) * 12.9898) * 43758.5453; return x - floor(x) }
 
     var body: some View {

@@ -7,6 +7,7 @@ extern "C" {
 #endif
 NS_ASSUME_NONNULL_BEGIN
 // Creation transfers ownership of a UIViewController or NSViewController.
+// A game's row can carry "disc", the path of its image file or folder: the menu then shows the picture on the disc.
 void *RGPCreateLauncher(NSDictionary *model, void (^action)(NSString *));
 void RGPUpdateLauncher(void *controller, NSDictionary *model, void (^action)(NSString *));
 
@@ -21,7 +22,7 @@ void RGPStorageSetObserver(void (^_Nullable changed)(void));
 
 // The picture on the player's own disc (an image file or an unpacked folder), drawn in this console's
 // menu style. `console` is 1, 2 or 3. Calls back on the main thread; NULL when the disc holds none.
-// Pass it to a row as "artwork". Shown by the PS1 menu and the native PS2 and PS3 menus.
+// Most hosts give the row a "disc" instead. This is for a host that shows the picture elsewhere, or passes it on as "artwork".
 void RGPDiscArt(NSInteger console, NSString *identifier, NSString *disc, void (^done)(CGImageRef _Nullable image));
 NS_ASSUME_NONNULL_END
 #ifdef __cplusplus

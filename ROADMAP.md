@@ -14,7 +14,7 @@ The goal is one package that any iPhone, iPad or Mac game port can use to get co
 
 - Smooth, eased movement up, down, left and right between items and categories. The current transitions feel stiff.
 - Animate the selected item's zoom, label fade and icon spacing together, like the original console menu.
-- Fixing the current XMB is fine for now. Fully redraw it before going public (see section 5).
+- The menu is drawn in Swift with our own icons and wave, so this is all in `PS3Menu.swift`.
 
 ## 3. In-game overlay menu
 
@@ -27,7 +27,7 @@ At the moment the overlay only offers **Return to game**. It should also offer:
 
 The host app lists the options and handles each change. The package draws them in the matching PS1, PS2 or PS3 style and handles navigation.
 
-## 4. Controller remapping in every dashboard
+## 4. Controller remapping in every menu
 
 - Remap the buttons for physical controllers and the touch controller, from the XMB, the PS2 menu and the PS1 menu.
 - Edit the touch layout: move, resize and hide buttons, with portrait and iPhone Duo fold layouts kept separate.
@@ -35,7 +35,7 @@ The host app lists the options and handles each change. The package draws them i
 
 ## 5. Before the repository goes public
 
-- Replace `PS3Dashboard/xmb.css` and `PS3Dashboard/images/` with original work. They come from an unlicensed project (see `THIRD_PARTY_NOTICES.md`).
+- The unlicensed PS3 menu files are gone from the package but are still in its git history. Publish without that history, or remove them from it first.
 - Check that no Sony system assets, sounds or fonts are included.
 - Tag a first version, for example `0.1.0`.
 - Move the NFS ports from the sibling folder (`../PSTouch-iOS`) to the tagged GitHub URL.

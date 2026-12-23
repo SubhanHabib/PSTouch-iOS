@@ -57,12 +57,17 @@ private final class WaveSurface: MTKView, MTKViewDelegate {
     @available(*, unavailable) required init(coder: NSCoder) { fatalError() }
 
     private func apply() {
-        let on = running && painter != nil
+        let on = running && painter != nil && window != nil     // a menu taken off the screen costs nothing
         isPaused = !on
         enableSetNeedsDisplay = !on
         last = CACurrentMediaTime()
         if !on { redraw() }
     }
+    #if os(macOS)
+    override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); apply() }
+    #else
+    override func didMoveToWindow() { super.didMoveToWindow(); apply() }
+    #endif
     private func redraw() {
         #if os(macOS)
         needsDisplay = true

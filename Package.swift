@@ -13,7 +13,7 @@ let package = Package(
         .library(name: "PSTouchSavesUI", targets: ["PSTouchSavesUI"]),
     ],
     targets: [
-        .target(name: "PSTouchLauncher", resources: [.copy("Resources/PS2Dashboard"), .copy("Resources/PS3Dashboard")]),
+        .target(name: "PSTouchLauncher"),
         .target(name: "PSTouchCore", linkerSettings: [.linkedFramework("QuartzCore"), .linkedFramework("Metal")]),
         .target(name: "PSTouchUI", dependencies: ["PSTouchCore", "PSTouchLauncher"]),
         .target(name: "PSTouchSaves", linkerSettings: [.linkedFramework("CloudKit")]),

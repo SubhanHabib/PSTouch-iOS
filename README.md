@@ -166,17 +166,21 @@ ConsoleLauncher(.ps2, items: [
 
 Pass `menu: true` with the current game's actions to present the matching overlay. Objective-C++ hosts can use the C bridge in `include/PSTouchLauncher.h`. The PS3 app uses that bridge on iOS and macOS.
 
-The PS2 host runs the actual ps2ui BootScreen, MainMenu, SystemConfiguration and VersionInformation components, plus an app-specific Browser built from its Disc, Cube, IconTile and HintBar components. The shared package contains the compiled offline assets and upstream notices. To regenerate them, run `npm ci && npm run build` in `Tools/PS2Dashboard`. The build script pins [ps2ui](https://github.com/t1mdurden/ps2ui/tree/5de03578b2d8c525c7598cc11e2fa1730589ccfa).
+All three menus are drawn in Swift, with no web views and no bundled pictures. The PS2 menu follows the layout, colours and motion of [ps2ui](https://github.com/t1mdurden/ps2ui/tree/5de03578b2d8c525c7598cc11e2fa1730589ccfa). The PS3 menu draws its own icons in code and its wave with Metal. They work in portrait and landscape and at iPad size, and take swipes, the back swipe from the left edge, keyboards and controllers. Apple TV shows every console as one list, which the remote drives.
 
-The PS3 host uses the stylesheet, category icons and wave video from [xmb-on-web](https://github.com/menonparik/xmb-on-web/tree/c0f45bd8b78b097e068b9d928e42d3e4201695a3). The local adapter (`host.js`, `host.css`) maps the XMB to installed games, imports and graphics settings. That upstream snapshot has no license file, so its files are placeholders and will be replaced before the repository is public. Both dashboards work offline and receive game metadata through WebKit.
-
-### Native PS2 and PS3 menus
-
-`ConsoleLauncher.nativeMenus = true` replaces both web menus with SwiftUI ones that keep the same look. The PS3 icons and wave are drawn in code. They work in portrait and landscape and at iPad size, and take swipes, the back swipe from the left edge, keyboards and controllers. The setting is off by default for now.
+An app that includes the package must also include the text of `THIRD_PARTY_NOTICES.md`.
 
 ### Disc art
 
-`DiscArt.icon(.ps2, id:, disc:)` reads the picture on the player's own disc and redraws it in the menu's style, on the device. Set the result as `LauncherItem.artwork`. Objective-C hosts call `RGPDiscArt` and pass the image as `artwork` in a row. The app ships no game art. Nil means the disc has no picture the package can read, and the menu shows its own icon.
+Give a game's row its disc and the menu shows the picture on it, redrawn in the menu's style:
+
+```swift
+LauncherItem(game.id, "Play " + game.title, playable: true) { play(game) }.picture(from: gameFolder)
+```
+
+The disc is an image file (`.iso`, `.cso`, `.bin`), an unpacked PS3 game, or a folder with an image or a `.cue` in it. Objective-C hosts put the path in the row as `disc`. The package reads and draws the picture on the device the first time, then keeps it in the app's caches under the row's id, so use an id that stays the same for that game. The app ships no game art. A disc with no picture the package can read shows the menu's own icon.
+
+`DiscArt.icon` and `RGPDiscArt` return the same picture for use elsewhere. A picture set as `LauncherItem.artwork` replaces the disc's.
 
 ## Game settings menu
 
@@ -202,7 +206,7 @@ ConsoleLauncher(.ps1, title: game.title, items:                            // pa
 - Every change posts `RGPGameSettingsDidChangeNotification` with the key, and the game id for a per-game choice.
 - Observe `SettingsMenu.shared` in the view that builds the rows so they redraw after a change.
 
-A tap moves to the next choice. The PS2 dashboard also offers the full list and sends the picked index. UIKit hosts can send `rowsForTitle:inGame:` rows to `RGPCreateLauncher` and pass each returned action to `handleAction:title:inGame:`.
+A tap moves to the next choice. The menus also offer the full list for a row with `values` and send the picked index. UIKit hosts can send `rowsForTitle:inGame:` rows to `RGPCreateLauncher` and pass each returned action to `handleAction:title:inGame:`.
 
 ## Performance stats
 

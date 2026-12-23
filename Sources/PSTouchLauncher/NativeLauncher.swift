@@ -27,6 +27,8 @@ private func screen(_ model: NSDictionary, _ respond: @escaping (String) -> Void
         let enabled = (row["enabled"] as? NSNumber)?.boolValue ?? true
         var item = LauncherItem(id, title, detail: detail, icon: row["icon"] as? String ?? "opticaldisc",
                                 group: group, playable: play, action: enabled ? { respond(id) } : nil)
+        // "disc": the game's image file or folder. The menu shows the picture on it.
+        if let disc = row["disc"] as? String { item.disc = URL(fileURLWithPath: disc) }
         // "artwork": the CGImage RGPDiscArt handed over.
         if let art = row["artwork"], CFGetTypeID(art as CFTypeRef) == CGImage.typeID { item.artwork = (art as! CGImage) }
         return item

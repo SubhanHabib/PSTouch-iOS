@@ -5,9 +5,7 @@ import ImageIO
 /// The game's own picture, read from the player's own disc and redrawn in the menu's style.
 /// Everything happens on the device; the app ships no game art.
 ///
-///     item.artwork = await DiscArt.icon(.ps3, id: "BLES01298", disc: gameFolder)
-///
-/// Nil means the disc has no picture we can read: the menu then shows its own icon and the game's name.
+/// The menus do this for every row that has a `disc`. Nil means the disc has no picture we can read: the menu then shows its own icon and the game's name.
 public enum DiscArt {
     private static let version = 1                      // raise this when a style changes, to redraw the kept pictures
 
@@ -27,15 +25,29 @@ public enum DiscArt {
         }.value
     }
 
-    /// The picture as the disc holds it. `disc` is an image file (.iso, .bin) or an unpacked game folder.
+    /// The picture as the disc holds it. `disc` is an image file (.iso, .cso, .bin), an unpacked PS3 game, or a
+    /// folder with a disc in it: an image, or a .cue and its tracks.
     public static func picture(on disc: URL) -> CGImage? {
         var folder: ObjCBool = false
         guard FileManager.default.fileExists(atPath: disc.path, isDirectory: &folder) else { return nil }
         if folder.boolValue {
-            return ["PS3_GAME/ICON0.PNG", "ICON0.PNG"].lazy.compactMap { load(disc.appendingPathComponent($0)) }.first
+            if let icon = ["PS3_GAME/ICON0.PNG", "ICON0.PNG"].lazy.compactMap({ load(disc.appendingPathComponent($0)) }).first { return icon }
+            return image(in: disc).flatMap { picture(on: $0) }
         }
         guard let reader = DiscReader(disc) else { return nil }
         return playStation2(reader) ?? playStation1(reader)
+    }
+
+    /// The disc image in a folder. A .cue names its tracks in order, and the first one holds the files.
+    static func image(in folder: URL) -> URL? {
+        let files = ((try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil, options: .skipsHiddenFiles)) ?? [])
+            .sorted { $0.lastPathComponent < $1.lastPathComponent }
+        if let cue = files.first(where: { $0.pathExtension.lowercased() == "cue" }), let data = try? Data(contentsOf: cue, options: .mappedIfSafe), data.count < 256 << 10,
+           let line = String(decoding: data, as: UTF8.self).components(separatedBy: .newlines).first(where: { $0.uppercased().contains("FILE \"") }) {
+            let name = line.components(separatedBy: "\"")[1]
+            return files.first { $0.lastPathComponent.lowercased() == name.lowercased() }   // only a file beside the .cue
+        }
+        return files.first { ["iso", "cso"].contains($0.pathExtension.lowercased()) }
     }
 
     private static func load(_ url: URL) -> CGImage? {

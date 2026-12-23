@@ -1,3 +1,4 @@
+import Compression
 import CoreGraphics
 import ImageIO
 import XCTest
@@ -76,6 +77,62 @@ final class DiscArtTests: XCTestCase {
         CGImageDestinationAddImage(file, picture, nil)
         XCTAssertTrue(CGImageDestinationFinalize(file))
         XCTAssertEqual(DiscArt.picture(on: root)?.width, 320)
+    }
+
+    /// A .cso of `disc`: 4096-byte blocks, starts counted in 16s. Every third block is stored as it is.
+    private func packed(_ disc: [UInt8]) -> [UInt8] {
+        let block = 4096, count = (disc.count + block - 1) / block
+        var starts: [Int] = [], body: [UInt8] = [], at = (24 + (count + 1) * 4 + 15) / 16 * 16
+        let lead = [UInt8](repeating: 0, count: at - 24 - (count + 1) * 4)
+        for i in 0..<count {
+            let plain = Array(disc[i * block..<min(disc.count, (i + 1) * block)])
+            var data = [UInt8](repeating: 0, count: block * 2)
+            data.removeLast(data.count - compression_encode_buffer(&data, data.count, plain, plain.count, nil, COMPRESSION_ZLIB))
+            let stored = i % 3 == 2
+            if stored { data = plain }
+            starts.append(at / 16 | (stored ? 1 << 31 : 0))
+            data += [UInt8](repeating: 0, count: (16 - data.count % 16) % 16)
+            body += data; at += data.count
+        }
+        starts.append(at / 16)
+        return Array("CISO".utf8) + long(24) + long(disc.count) + long(0) + long(block) + [1, 4, 0, 0] + starts.flatMap(long) + lead + body
+    }
+
+    func testReadsACompressedImage() throws {
+        let data = (0..<50_000).map { UInt8($0 * $0 % 251) }, whole = packed(image("LOADING", "A.TIM", data))
+        let reader = try XCTUnwrap(DiscReader(save(whole, "disc.cso")))
+        XCTAssertEqual(reader.read(try XCTUnwrap(reader.files["LOADING/A.TIM"])), data)
+        XCTAssertNotNil(DiscArt.picture(on: try save(packed(image("LOADING", "DEBUT.TIM", tim(256, 16))), "art.cso")))
+        for cut in stride(from: 0, to: whole.count, by: 997) { _ = DiscReader(try save(Array(whole.prefix(cut)), "cut.cso")) }
+        for at in 4..<120 { var broken = whole; broken[at] ^= 0xff; _ = DiscArt.picture(on: try save(broken, "broken.cso")) }
+    }
+
+    func testFindsTheDiscInItsFolder() throws {
+        XCTAssertNil(DiscArt.image(in: root))
+        let track = try save(image("LOADING", "DEBUT.TIM", tim(256, 16), raw: true), "Game (Track 1).bin")
+        _ = try save([1], "A (Track 2).bin")
+        _ = try save(Array("FILE \"game (track 1).BIN\" BINARY\r\n  TRACK 01 MODE2/2352\r\nFILE \"A (Track 2).bin\" BINARY\r\n".utf8), "Game.cue")
+        XCTAssertEqual(DiscArt.image(in: root)?.lastPathComponent, track.lastPathComponent)
+        XCTAssertNotNil(DiscArt.picture(on: root))
+        _ = try save(Array("FILE \"../secret.bin\" BINARY".utf8), "Game.cue")
+        XCTAssertNil(DiscArt.image(in: root))
+        try FileManager.default.removeItem(at: root.appendingPathComponent("Game.cue"))
+        let disc = try save(image("LOADING", "DEBUT.TIM", tim(256, 16)), "disc.iso")
+        XCTAssertEqual(DiscArt.image(in: root)?.lastPathComponent, disc.lastPathComponent)
+    }
+
+    @MainActor func testAMenuRowGetsItsDiscsPicture() async throws {
+        let disc = try save(image("LOADING", "DEBUT.TIM", tim(256, 16)), "disc.iso")
+        let id = "test-\(UUID().uuidString)"
+        let menu = ConsoleLauncher(.ps3, items: [LauncherItem(id, "Play").picture(from: disc), LauncherItem("import", "Import")])
+        XCTAssertNil(menu.items[0].artwork)         // being read
+        for _ in 0..<200 where menu.items[0].artwork == nil { try await Task.sleep(nanoseconds: 20_000_000) }
+        XCTAssertNotNil(menu.items[0].artwork)
+        XCTAssertNil(menu.items[1].artwork)
+        let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("DiscArt")
+        for file in try FileManager.default.contentsOfDirectory(at: caches, includingPropertiesForKeys: nil) where file.lastPathComponent.contains(id) {
+            try FileManager.default.removeItem(at: file)
+        }
     }
 
     func testDiscsWithoutAPictureGiveNil() throws {

@@ -3,7 +3,6 @@ import GameController
 
 public enum ConsoleGeneration: Int {
     case ps1 = 1, ps2, ps3
-
 }
 
 public struct LauncherItem: Identifiable {
@@ -15,11 +14,14 @@ public struct LauncherItem: Identifiable {
     let playable: Bool
     let action: (() -> Void)?
     // A setting row: the labels a list can offer, the one in use, and the pick.
-    // A tap still runs `action` (the next value); dashboards with a list use `choose`.
+    // A tap still runs `action` (the next value); menus with a list use `choose`.
     let choices: [String]
     let chosen: Int
     let choose: ((Int) -> Void)?
-    /// The game's own picture, already in this menu's style (see DiscArt). Nil shows the menu's icon.
+    /// The game on this device: an image file or its folder. The menu reads the picture on the disc and shows
+    /// it in its own style; without one it shows its icon.
+    public var disc: URL?
+    /// A picture made by the host, already in this menu's style (see DiscArt). Used instead of the disc's.
     public var artwork: CGImage?
 
     public init(_ id: String, _ title: String, detail: String = "", icon: String = "opticaldisc",
@@ -44,6 +46,13 @@ public struct LauncherItem: Identifiable {
         self.choose = choose
     }
 
+    /// The same row with the game's own picture, read from its disc.
+    public func picture(from disc: URL) -> LauncherItem {
+        var row = self
+        row.disc = disc
+        return row
+    }
+
     /// The pause menu's first row, the same in every app.
     public static func returnToGame(_ action: @escaping () -> Void) -> LauncherItem {
         LauncherItem("resume", "Return to game", icon: "play.fill", action: action)
@@ -57,12 +66,13 @@ public struct LauncherItem: Identifiable {
 
 public struct ConsoleLauncher: View {
     let generation: ConsoleGeneration
-    let items: [LauncherItem]
+    private let given: [LauncherItem]
     let title: String
     let message: String
     let progress: Double?
     let busy: Bool
     let menu: Bool
+    @ObservedObject private var icons = DiscIcons.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var category = "Game"
     @State private var places: [String: String] = [:]   // each page keeps its own row
@@ -74,18 +84,25 @@ public struct ConsoleLauncher: View {
     @State private var pending: Task<Void, Never>?
     private static var booted = Set<Int>()
 
-    /// True shows the PS2 and PS3 menus drawn in Swift; false the older ones drawn as web pages.
-    public static var nativeMenus = false
-
     public init(_ generation: ConsoleGeneration, title: String = "", items: [LauncherItem],
                 message: String = "", progress: Double? = nil, busy: Bool = false, menu: Bool = false) {
         self.generation = generation
         self.title = title
-        self.items = items
+        self.given = items
         self.message = message
         self.progress = progress
         self.busy = busy
         self.menu = menu
+    }
+
+    /// The host's rows, with the disc pictures that are ready.
+    var items: [LauncherItem] {
+        given.map { item in
+            guard let disc = item.disc, item.artwork == nil else { return item }
+            var item = item
+            item.artwork = icons.icon(generation, id: item.id, disc: disc)
+            return item
+        }
     }
 
     // Saves and the games on this device share one page, as in the other two menus.
@@ -116,20 +133,19 @@ public struct ConsoleLauncher: View {
 
     public var body: some View {
         #if os(tvOS)
-        nativeScreen  // tvOS has no WebKit, so every console uses the native screen.
+        listScreen  // Apple TV: every console uses the list the remote can drive.
         #else
-        if generation == .ps1 { nativeScreen }
-        else if generation == .ps3 && Self.nativeMenus { PS3Menu(screen: self) }
-        else if generation == .ps2 && Self.nativeMenus { PS2Menu(screen: self) }
-        // The page fills the screen, under the camera and home bar too; its CSS keeps
-        // the content inside env(safe-area-inset-*), so no black strips are left.
-        else { WebDashboard(screen: self).ignoresSafeArea().background(Color.black.ignoresSafeArea()) }
+        switch generation {
+        case .ps1: listScreen
+        case .ps2: PS2Menu(screen: self)
+        case .ps3: PS3Menu(screen: self)
+        }
         #endif
     }
 
     private var ps1Tint: Color { Color(red: 0.10, green: 0.17, blue: 0.32) }
 
-    private var nativeScreen: some View {
+    private var listScreen: some View {
         GeometryReader { geo in
             let short = min(geo.size.width, geo.size.height)
             let wide = geo.size.width > 620
