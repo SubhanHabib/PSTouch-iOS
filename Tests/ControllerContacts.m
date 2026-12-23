@@ -51,7 +51,7 @@ int main(void) {
         [pad beginContact:@1 at:CGPointMake(786, 360)];
         [pad publish];
         assert(buttons == 0);
-        [pad beginContact:@2 at:CGPointMake(437, 56)];
+        [pad beginContact:@2 at:CGPointMake(437, 24)];
         assert(menuCount == 1);
 
         // A portrait controller panel and the same controls on a wider folded display.

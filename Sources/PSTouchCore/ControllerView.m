@@ -215,7 +215,7 @@ static CFTypeRef labelFont(void) {
     uint32_t      _accessibilitySlots;
     CGRect        _menuRect;
     CAShapeLayer* _menuShape;
-    CATextLayer*  _menuText;
+    CAShapeLayer* _menuIcon;
     CALayer*      _controls;          /* holds every layer; racing sets its opacity */
     /* racing */
     RGPSteeringStyle _steerStyle;
@@ -293,13 +293,8 @@ static CFTypeRef labelFont(void) {
     _menuShape.strokeColor = [PadColor colorWithWhite:1 alpha:0.45].CGColor;
     _menuShape.lineWidth = 1.5;
     [_controls addSublayer:_menuShape];
-    _menuText = [CATextLayer layer];
-    _menuText.string = @"MENU";
-    _menuText.font = labelFont();
-    _menuText.alignmentMode = kCAAlignmentCenter;
-    _menuText.foregroundColor = [PadColor colorWithWhite:1 alpha:0.75].CGColor;
-    _menuText.contentsScale = scale;
-    [_controls addSublayer:_menuText];
+    _menuIcon = [CAShapeLayer layer];
+    [_controls addSublayer:_menuIcon];
     for (int k = 0; k < 4; k++) {
         _wheelPart[k] = [CAShapeLayer layer];
         _wheelPart[k].lineCap = kCALineCapRound;
@@ -437,24 +432,10 @@ static int extraIcon(const char *label) {
         if (_steering) [self drawRacingSlot:i];
         else [self drawSlot:i];
     }
-    if (_steering) {
-        /* the menu is an icon with no background */
-        const CGFloat mw = kIcons[ICON_MENU].size * _unit;
-        assignPath(_menuShape, iconPath(ICON_MENU, centered(CGPointMake(CGRectGetMidX(_menuRect), CGRectGetMidY(_menuRect)), mw, mw)));
-        _menuShape.fillColor = NULL;
-        _menuShape.strokeColor = [PadColor colorWithWhite:1 alpha:0.55].CGColor;
-        _menuShape.lineWidth = kIcons[ICON_MENU].line * mw / kIcons[ICON_MENU].w;
-        _menuShape.lineCap = kCALineCapRound;
-    } else {
-        assignPath(_menuShape, pill(_menuRect));
-        _menuShape.fillColor = [PadColor colorWithWhite:1 alpha:0.18].CGColor;
-        _menuShape.strokeColor = [PadColor colorWithWhite:1 alpha:0.45].CGColor;
-        _menuShape.lineWidth = 1.5;
-        const CGFloat mfs = _menuRect.size.height * 0.42;
-        _menuText.fontSize = mfs;
-        _menuText.frame = CGRectMake(_menuRect.origin.x, _menuRect.origin.y + (_menuRect.size.height - mfs * 1.2) / 2,
-                                     _menuRect.size.width, mfs * 1.25);
-    }
+    /* the menu: the same pill as Select and Start; racing draws only the icon */
+    if (!_steering) assignPath(_menuShape, pill(_menuRect));
+    _menuShape.hidden = _steering;
+    drawTopIcon(_menuIcon, ICON_MENU, _menuRect, _unit);
     for (int s = 0; s < 2; s++) {
         _stickBase[s].fillColor = [PadColor colorWithWhite:1 alpha:_steering ? 0.14 : 0.08].CGColor;
         _stickBase[s].strokeColor = _steering ? NULL : [PadColor colorWithWhite:1 alpha:0.35].CGColor;
@@ -488,6 +469,18 @@ static CGPathRef arrowPath(CGRect r, int arrow) {
     return path;
 }
 
+// Select, the menu and Start: three icons in one row, all the same white.
+static void drawTopIcon(CAShapeLayer *layer, int icon, CGRect r, CGFloat u) {
+    const Icon *ic = &kIcons[icon];
+    const CGFloat w = ic->size * u;
+    const CGColorRef white = [PadColor colorWithWhite:1 alpha:0.9].CGColor;
+    assignPath(layer, iconPath(icon, centered(CGPointMake(CGRectGetMidX(r), CGRectGetMidY(r)), w, w * ic->h / ic->w)));
+    layer.fillColor = ic->fill ? white : NULL;
+    layer.strokeColor = ic->fill ? NULL : white;
+    layer.lineWidth = ic->line * w / ic->w;
+    layer.lineCap = kCALineCapRound;
+}
+
 // The classic look: outlined buttons with their PlayStation label.
 - (void)drawSlot:(int)i {
     const Slot *slot = &_slot[i];
@@ -501,6 +494,10 @@ static CGPathRef arrowPath(CGRect r, int arrow) {
     assignPath(_shape[i], slot->shape == SHAPE_ROUND ? oval(r) : pill(r));
     if (slot->arrow) {
         assignPath(_decor[i], arrowPath(r, slot->arrow));
+        return;
+    }
+    if (slot->icon) {
+        drawTopIcon(_decor[i], slot->icon, r, _unit);
         return;
     }
     if (!slot->label) return;
@@ -577,7 +574,9 @@ static CGPathRef arrowPath(CGRect r, int arrow) {
             textRect = CGRectMake(r.origin.x, CGRectGetMidY(r) - fs * 0.6, r.size.width, fs * 1.25);
             break;
     }
-    if (slot->icon) {
+    if (slot->bare) {
+        drawTopIcon(decor, slot->icon, r, u);
+    } else if (slot->icon) {
         assignPath(decor, iconPath(slot->icon, iconRect));
         if (ic->fill) {
             decor.fillColor = [PadColor colorWithWhite:1 alpha:0.55].CGColor;
@@ -603,7 +602,7 @@ static CGPathRef arrowPath(CGRect r, int arrow) {
         const BOOL used = i < _count && !off;
         const Slot *slot = &_slot[i];
         _shape[i].hidden = !used;
-        _decor[i].hidden = !used || !(slot->arrow || slot->shape == SHAPE_PEDAL || (_steering && slot->icon));
+        _decor[i].hidden = !used || !(slot->arrow || slot->shape == SHAPE_PEDAL || slot->icon);
         _fill[i].hidden = !used || slot->shape != SHAPE_PEDAL;
         _text[i].hidden = !used || !slot->label;
     }
@@ -612,7 +611,6 @@ static CGPathRef arrowPath(CGRect r, int arrow) {
         _stickBase[s].hidden = _stickKnob[s].hidden = off || !_stickOn[s] || (s == 0 && wheel);
     for (int k = 0; k < 4; k++) _wheelPart[k].hidden = off || !wheel;
     _steerMark.hidden = off || !(_steering && _steerStyle == RGPSteeringStyleSlider);
-    _menuText.hidden = _steering;
 }
 
 // The size of a face button over the game: 40 points on a phone, growing with the
@@ -669,12 +667,8 @@ static CGRect handArea(CGRect safe, CGFloat u) {
     [self add:CGRectMake(R - sw, T, sw, sh) mask:RGPButtonR1 label:"R1" name:"R1" shape:SHAPE_PILL slide:SLIDE_NONE];
     [self add:CGRectMake(R - 2 * sw - 0.3 * u, T, sw, sh) mask:RGPButtonR2 label:"R2" name:"R2" shape:SHAPE_PILL slide:SLIDE_NONE];
 
-    /* SELECT / START */
-    const CGFloat pw = 1.6 * u, ph = 0.55 * u;
-    [self add:CGRectMake(W / 2 - pw - 0.25 * u, top, pw, ph) mask:RGPButtonSelect label:"SELECT" name:"Select" shape:SHAPE_PILL slide:SLIDE_NONE];
-    [self add:CGRectMake(W / 2 + 0.25 * u, top, pw, ph) mask:RGPButtonStart label:"START" name:"Start" shape:SHAPE_PILL slide:SLIDE_NONE];
-    /* MENU: centred under them */
-    _menuRect = CGRectMake(W / 2 - 0.6 * u, top + ph + 0.3 * u, 1.2 * u, 0.5 * u);
+    /* Select, the menu, Start */
+    [self addTopRow:CGPointMake(W / 2, top + 0.3 * u) size:CGSizeMake(1.05 * u, 0.6 * u) gap:0.2 * u];
 
     /* L3 / R3: small, beside the stick homes */
     if (!_sticks) return;
@@ -722,16 +716,25 @@ static CGRect handArea(CGRect safe, CGFloat u) {
     [self add:CGRectOffset(l1, sw+0.16*u, 0) mask:RGPButtonL2 label:"L2" name:"L2" shape:SHAPE_PILL slide:SLIDE_NONE];
     [self add:r1 mask:RGPButtonR1 label:"R1" name:"R1" shape:SHAPE_PILL slide:SLIDE_NONE];
     [self add:CGRectOffset(r1, -sw-0.16*u, 0) mask:RGPButtonR2 label:"R2" name:"R2" shape:SHAPE_PILL slide:SLIDE_NONE];
-    _menuRect = centered(CGPointMake(middle, top+inset+sh/2), 1.40*u, 0.65*u);
+    /* Select, the menu, Start: between the shoulders where they fit, else under them */
+    const BOOL fits = w - 2*(inset+2*sw+0.16*u) >= 3.7*u;
+    [self addTopRow:CGPointMake(middle, top+inset+(fits ? sh/2 : sh+0.55*u)) size:CGSizeMake(1.0*u, 0.64*u) gap:0.15*u];
 
-    CGFloat cy = top+inset+sh+0.55*u;
-    [self add:centered(CGPointMake(middle-0.87*u,cy), 1.55*u, 0.64*u) mask:RGPButtonSelect label:"SELECT" name:"Select" shape:SHAPE_PILL slide:SLIDE_NONE];
-    [self add:centered(CGPointMake(middle+0.87*u,cy), 1.55*u, 0.64*u) mask:RGPButtonStart label:"START" name:"Start" shape:SHAPE_PILL slide:SLIDE_NONE];
     if (!_sticks) return;
     CGPoint l3 = xbox ? CGPointMake(_stickHome[0].x+1.52*u, _stickHome[0].y) : CGPointMake(xLeft+1.52*u, sy);
     CGPoint r3 = xbox ? CGPointMake(_stickHome[1].x+1.52*u, _stickHome[1].y) : CGPointMake(xRight-1.52*u, sy);
     [self add:centered(l3, 0.70*u, 0.70*u) mask:RGPButtonL3 label:"L3" name:"L3" shape:SHAPE_ROUND slide:SLIDE_NONE];
     [self add:centered(r3, 0.70*u, 0.70*u) mask:RGPButtonR3 label:"R3" name:"R3" shape:SHAPE_ROUND slide:SLIDE_NONE];
+}
+
+// Three equal pills in one row, middle one the menu. Icons, no text.
+- (void)addTopRow:(CGPoint)c size:(CGSize)size gap:(CGFloat)gap {
+    const CGFloat step = size.width + gap;
+    [self add:centered(CGPointMake(c.x - step, c.y), size.width, size.height) mask:RGPButtonSelect label:NULL name:"Select" shape:SHAPE_PILL slide:SLIDE_NONE];
+    _slot[_count - 1].icon = ICON_SELECT;
+    _menuRect = centered(c, size.width, size.height);
+    [self add:centered(CGPointMake(c.x + step, c.y), size.width, size.height) mask:RGPButtonStart label:NULL name:"Start" shape:SHAPE_PILL slide:SLIDE_NONE];
+    _slot[_count - 1].icon = ICON_START;
 }
 
 // Accept and back sit with the menu D-pad; a held touch slides between them.

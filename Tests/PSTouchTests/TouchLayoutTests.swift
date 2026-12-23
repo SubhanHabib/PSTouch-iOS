@@ -48,7 +48,7 @@ final class TouchLayoutGeometryTests: XCTestCase {
         XCTAssertEqual(mid(pad.frame(ofControl: "Left")), CGPoint(x: 44, y: 116))
         XCTAssertEqual(mid(pad.frame(ofControl: "L3")), CGPoint(x: 188, y: 378))
         XCTAssertEqual(mid(pad.frame(ofControl: "R3")), CGPoint(x: 572, y: 378))
-        XCTAssertEqual(mid(pad.frame(ofControl: "Menu")), CGPoint(x: 437, y: 56))
+        XCTAssertEqual(mid(pad.frame(ofControl: "Menu")), CGPoint(x: 437, y: 24))
         XCTAssertEqual(mid(pad.frame(ofControl: "LeftStick")), CGPoint(x: 118, y: 332))
         XCTAssertEqual(mid(pad.frame(ofControl: "RightStick")), CGPoint(x: 642, y: 332))
         XCTAssertTrue(pad.frame(ofControl: "Gas").isNull)
@@ -76,6 +76,30 @@ final class TouchLayoutGeometryTests: XCTestCase {
             XCTAssertLessThan(right.midX, xbox.frame(ofControl: "Cross").midX, "right stick left of the face buttons at \(size)")
             XCTAssertGreaterThan(right.midX, face.minX - right.width, "right stick next to the face buttons at \(size)")
             XCTAssertGreaterThan(right.midY, face.midY, "right stick below the face buttons at \(size)")
+        }
+    }
+
+    /// Select, the menu and Start are three equal buttons in one row, clear of the shoulders.
+    func testSelectMenuStartShareOneRow() {
+        for (size, separate) in [(phone, false), (portrait, true), (fold, true), (tablet, true), (tablet, false)] {
+            for layout in [RGPTouchLayout.playStation, .xbox] {
+                let pad = makePad(layout, size, separate: separate)
+                let select = pad.frame(ofControl: "Select"), menu = pad.frame(ofControl: "Menu")
+                let start = pad.frame(ofControl: "Start")
+                XCTAssertEqual(menu.midX, size.width / 2, accuracy: 1, "\(size)")
+                XCTAssertEqual(select.midY, menu.midY, accuracy: 0.5, "\(size)")
+                XCTAssertEqual(start.midY, menu.midY, accuracy: 0.5, "\(size)")
+                XCTAssertEqual(select.size.width, menu.size.width, accuracy: 0.5)
+                XCTAssertEqual(start.size.width, menu.size.width, accuracy: 0.5)
+                XCTAssertLessThan(select.maxX, menu.minX)
+                XCTAssertGreaterThan(start.minX, menu.maxX)
+                for name in ["L1", "L2", "R1", "R2"] {
+                    let shoulder = pad.frame(ofControl: name)
+                    for button in [select, menu, start] {
+                        XCTAssertFalse(button.intersects(shoulder), "\(name) at \(size)")
+                    }
+                }
+            }
         }
     }
 
