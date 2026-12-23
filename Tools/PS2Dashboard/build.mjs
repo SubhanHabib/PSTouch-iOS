@@ -14,7 +14,7 @@ try {
     }
     if (execFileSync('git', ['-C', checkout, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim() !== revision)
         throw new Error('Unexpected ps2ui source revision');
-    const output = resolve('../../Sources/PortKitLauncher/Resources/PS2Dashboard');
+    const output = resolve('../../Sources/PSTouchLauncher/Resources/PS2Dashboard');
     await build({
         entryPoints: ['Dashboard.jsx'], bundle: true, minify: true, target: 'safari16',
         define: { 'process.env.NODE_ENV': '"production"' }, outfile: join(output, 'dashboard.js'),

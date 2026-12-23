@@ -9,8 +9,8 @@
 //   TOUCH_STEERING stick, slider, wheel or arrows: the racing steering for every game
 //   TOUCH_PHONEPAD 1 opens "Controller for Apple TV" (see Tools/PhonePadHarness for a TV)
 import SwiftUI
-import PortKitUI
-import PortKitCore
+import PSTouchUI
+import PSTouchCore
 
 private let env = ProcessInfo.processInfo.environment
 

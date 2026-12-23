@@ -4,15 +4,15 @@ name: TouchPreview
 options:
   deploymentTarget: {iOS: "16.0"}
 packages:
-  PortKit: {path: ../..}
+  PSTouch-iOS: {path: ../..}
 targets:
   TouchPreview:
     type: application
     platform: iOS
     sources: [TouchPreview.swift]
     dependencies:
-      - {package: PortKit, product: PortKitUI}
-      - {package: PortKit, product: PortKitCore}
+      - {package: PSTouch-iOS, product: PSTouchUI}
+      - {package: PSTouch-iOS, product: PSTouchCore}
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: org.nfsrecomp.touchpreview
