@@ -19,6 +19,8 @@ public struct LauncherItem: Identifiable {
     let choices: [String]
     let chosen: Int
     let choose: ((Int) -> Void)?
+    /// The game's own picture, already in this menu's style (see DiscArt). Nil shows the menu's icon.
+    public var artwork: CGImage?
 
     public init(_ id: String, _ title: String, detail: String = "", icon: String = "opticaldisc",
                 group: String = "Game", playable: Bool = false, action: (() -> Void)? = nil) {
@@ -72,6 +74,9 @@ public struct ConsoleLauncher: View {
     @State private var pending: Task<Void, Never>?
     private static var booted = Set<Int>()
 
+    /// True shows the PS3 menu drawn in Swift; false the older one drawn as a web page.
+    public static var nativeMenus = false
+
     public init(_ generation: ConsoleGeneration, title: String = "", items: [LauncherItem],
                 message: String = "", progress: Double? = nil, busy: Bool = false, menu: Bool = false) {
         self.generation = generation
@@ -114,6 +119,7 @@ public struct ConsoleLauncher: View {
         nativeScreen  // tvOS has no WebKit, so every console uses the native screen.
         #else
         if generation == .ps1 { nativeScreen }
+        else if generation == .ps3 && Self.nativeMenus { PS3Menu(screen: self) }
         // The page fills the screen, under the camera and home bar too; its CSS keeps
         // the content inside env(safe-area-inset-*), so no black strips are left.
         else { WebDashboard(screen: self).ignoresSafeArea().background(Color.black.ignoresSafeArea()) }
