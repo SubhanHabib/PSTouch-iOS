@@ -9,9 +9,11 @@
 #if TARGET_OS_OSX
 #define PadColor NSColor
 #define PadFont NSFont
+#define PadFontMedium NSFontWeightMedium
 #else
 #define PadColor UIColor
 #define PadFont UIFont
+#define PadFontMedium UIFontWeightMedium
 #endif
 
 static CGPathRef oval(CGRect rect) { return CGPathCreateWithEllipseInRect(rect, NULL); }
@@ -181,6 +183,14 @@ static const uint16_t kFaceMasks[] = {RGPButtonTriangle, RGPButtonCircle, RGPBut
 @end
 #endif
 
+// Named outright: a text layer with no font can lose its colour and draw black.
+static CFTypeRef labelFont(void) {
+    static PadFont *font;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ font = [PadFont systemFontOfSize:12 weight:PadFontMedium]; });
+    return (__bridge CFTypeRef)font;
+}
+
 @implementation RGPControllerView {
     Slot          _slot[MAX_SLOTS];
     int           _count;
@@ -285,6 +295,7 @@ static const uint16_t kFaceMasks[] = {RGPButtonTriangle, RGPButtonCircle, RGPBut
     [_controls addSublayer:_menuShape];
     _menuText = [CATextLayer layer];
     _menuText.string = @"MENU";
+    _menuText.font = labelFont();
     _menuText.alignmentMode = kCAAlignmentCenter;
     _menuText.foregroundColor = [PadColor colorWithWhite:1 alpha:0.75].CGColor;
     _menuText.contentsScale = scale;
@@ -405,7 +416,7 @@ static int extraIcon(const char *label) {
         const CGFloat W = CGRectGetWidth(self.bounds), H = CGRectGetHeight(self.bounds);
         const CGFloat sw = CGRectGetWidth(safe), sh = CGRectGetHeight(safe);
         const CGFloat base = self.separatePanel ? fmin(60, fmin(sw / 8.9, sh / 6.1))
-                                                : fmin(sw / 12.5, fmax(40.0, fmin(W, H) * 0.085));
+                                                : overlayUnit(sw, W, H);
         /* sw / 11: the pedals and the button column beside them stay in the right half */
         [self layoutRacing:safe unit:fmin(base * RGPRacingSizeForTitle(_titleID), fmin(sw / 11, sh / 8.1))];
     } else if (self.separatePanel) {
@@ -485,7 +496,7 @@ static CGPathRef arrowPath(CGRect r, int arrow) {
     _shape[i].lineWidth = 1.5;
     _decor[i].fillColor = [PadColor colorWithWhite:1 alpha:0.75].CGColor;
     _decor[i].strokeColor = NULL;
-    _text[i].font = NULL;
+    _text[i].font = labelFont();
     _text[i].foregroundColor = [PadColor colorWithWhite:1 alpha:0.75].CGColor;
     assignPath(_shape[i], slot->shape == SHAPE_ROUND ? oval(r) : pill(r));
     if (slot->arrow) {
@@ -604,14 +615,32 @@ static CGPathRef arrowPath(CGRect r, int arrow) {
     _menuText.hidden = _steering;
 }
 
+// The size of a face button over the game: 40 points on a phone, growing with the
+// screen up to 58. Thumbs do not grow with the screen, so an iPad stops there.
+static CGFloat overlayUnit(CGFloat safeWidth, CGFloat W, CGFloat H) {
+    return fmin(safeWidth / 12.5, fmin(58, fmax(40.0, fmin(W, H) * 0.085)));
+}
+
+// Where two hands holding the device can reach. A phone's whole height; on a
+// tablet a band at the sides, a little above the bottom edge, so that the
+// shoulder buttons sit by the thumbs and not in the far top corners.
+static CGRect handArea(CGRect safe, CGFloat u) {
+    const CGFloat h = CGRectGetHeight(safe), need = 9.75 * u;
+    if (fmin(CGRectGetWidth(safe), h) < 700 || h <= need) return safe;
+    const CGFloat lift = fmin(0.06 * h, h - need);
+    return CGRectMake(CGRectGetMinX(safe), CGRectGetMaxY(safe) - lift - need, CGRectGetWidth(safe), need);
+}
+
 // Landscape: the controls overlay the game. PlayStation puts the D-pad above
 // the left stick; Xbox-style swaps them and moves the right stick in under the
 // face buttons. Face buttons, shoulders and the middle row do not move.
 - (void)layoutOverlay:(CGRect)safe {
     const CGFloat W = self.bounds.size.width, H = self.bounds.size.height;
-    const CGFloat u = fmin(CGRectGetWidth(safe) / 12.5, fmax(40.0, fmin(W, H) * 0.085));   /* face button size */
+    const CGFloat u = overlayUnit(CGRectGetWidth(safe), W, H);   /* face button size */
     const CGFloat L = CGRectGetMinX(safe) + 0.3 * u, R = CGRectGetMaxX(safe) - 0.3 * u;
-    const CGFloat T = CGRectGetMinY(safe) + 0.3 * u, B = CGRectGetMaxY(safe) - 0.3 * u;
+    const CGRect hands = handArea(safe, u);
+    const CGFloat T = CGRectGetMinY(hands) + 0.3 * u, B = CGRectGetMaxY(hands) - 0.3 * u;
+    const CGFloat top = CGRectGetMinY(safe) + 0.3 * u;
     const BOOL xbox = _touchLayout == RGPTouchLayoutXbox;
 
     /* face buttons: a diamond in the bottom right */
@@ -642,10 +671,10 @@ static CGPathRef arrowPath(CGRect r, int arrow) {
 
     /* SELECT / START */
     const CGFloat pw = 1.6 * u, ph = 0.55 * u;
-    [self add:CGRectMake(W / 2 - pw - 0.25 * u, T, pw, ph) mask:RGPButtonSelect label:"SELECT" name:"Select" shape:SHAPE_PILL slide:SLIDE_NONE];
-    [self add:CGRectMake(W / 2 + 0.25 * u, T, pw, ph) mask:RGPButtonStart label:"START" name:"Start" shape:SHAPE_PILL slide:SLIDE_NONE];
+    [self add:CGRectMake(W / 2 - pw - 0.25 * u, top, pw, ph) mask:RGPButtonSelect label:"SELECT" name:"Select" shape:SHAPE_PILL slide:SLIDE_NONE];
+    [self add:CGRectMake(W / 2 + 0.25 * u, top, pw, ph) mask:RGPButtonStart label:"START" name:"Start" shape:SHAPE_PILL slide:SLIDE_NONE];
     /* MENU: centred under them */
-    _menuRect = CGRectMake(W / 2 - 0.6 * u, T + ph + 0.3 * u, 1.2 * u, 0.5 * u);
+    _menuRect = CGRectMake(W / 2 - 0.6 * u, top + ph + 0.3 * u, 1.2 * u, 0.5 * u);
 
     /* L3 / R3: small, beside the stick homes */
     if (!_sticks) return;
@@ -667,7 +696,9 @@ static CGPathRef arrowPath(CGRect r, int arrow) {
     CGFloat right = CGRectGetMaxX(safe), bottom = CGRectGetMaxY(safe);
     const BOOL xbox = _touchLayout == RGPTouchLayoutXbox;
     CGFloat y = top+h*0.45;
-    CGFloat xLeft = left+w*0.235, xRight = right-w*0.235, step = u*0.99;
+    /* at most three buttons in from the side: a wide iPad panel must not push them out of reach */
+    CGFloat reach = MIN(w*0.235, 3*u);
+    CGFloat xLeft = left+reach, xRight = right-reach, step = u*0.99;
     _stickRadius = u*0.92;
     CGFloat sy = bottom-_stickRadius-inset;
 
@@ -716,7 +747,8 @@ static BOOL menuButtonFor(RGPRacingControl control) {
 - (void)layoutRacing:(CGRect)safe unit:(CGFloat)u {
     _unit = u;
     const CGFloat L = CGRectGetMinX(safe) + 0.3 * u, R = CGRectGetMaxX(safe) - 0.3 * u;
-    const CGFloat T = CGRectGetMinY(safe) + 0.3 * u, B = CGRectGetMaxY(safe) - 0.3 * u;
+    const CGRect hands = self.separatePanel ? safe : handArea(safe, u);
+    const CGFloat T = CGRectGetMinY(hands) + 0.3 * u, B = CGRectGetMaxY(hands) - 0.3 * u;
     const CGFloat M = CGRectGetMidX(safe);
 
     /* pedals, with nitro over the accelerator and the e-brake over the brake */
@@ -744,7 +776,7 @@ static BOOL menuButtonFor(RGPRacingControl control) {
                text:TEXT_RIGHT slide:SLIDE_NONE];
 
     /* Select, menu and Start: always there, top middle */
-    const CGFloat tb = 1.1 * u, ty = T + 0.3 * u;
+    const CGFloat tb = 1.1 * u, ty = CGRectGetMinY(safe) + 0.6 * u;
     [self addBare:centered(CGPointMake(M - 1.25 * u, ty), tb, tb) mask:RGPButtonSelect name:"Select" icon:ICON_SELECT];
     _menuRect = centered(CGPointMake(M, ty), tb, tb);
     [self addBare:centered(CGPointMake(M + 1.25 * u, ty), tb, tb) mask:RGPButtonStart name:"Start" icon:ICON_START];
@@ -805,7 +837,7 @@ static BOOL menuButtonFor(RGPRacingControl control) {
                 _slot[s].icon = k ? ICON_RIGHT : ICON_LEFT;
                 _slot[s].steer = k ? 1 : -1;
                 /* a tall touch area: thumbs land high */
-                _slot[s].hit = CGRectMake(r.origin.x, CGRectGetMinY(r) - 0.95 * u, aw, CGRectGetMaxY(safe) - CGRectGetMinY(r) + 0.95 * u);
+                _slot[s].hit = CGRectMake(r.origin.x, CGRectGetMinY(r) - 0.95 * u, aw, CGRectGetMaxY(hands) - CGRectGetMinY(r) + 0.95 * u);
             }
             _stickRadius = 1.7 * u;
             _stickHome[0] = CGPointMake(L + 1.9 * u, B - 2.05 * u);

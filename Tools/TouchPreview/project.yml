@@ -13,6 +13,7 @@ targets:
     dependencies:
       - {package: PSTouch-iOS, product: PSTouchUI}
       - {package: PSTouch-iOS, product: PSTouchCore}
+      - {package: PSTouch-iOS, product: PSTouchLauncher}
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: org.nfsrecomp.touchpreview

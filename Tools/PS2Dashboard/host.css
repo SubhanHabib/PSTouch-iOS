@@ -1,40 +1,107 @@
 :root {
-    --columns: 4; color-scheme: dark;
-    /* The page fills the screen; the 4:3 frame stays inside the safe area (camera, home bar). */
-    --safe-w: calc(100vw - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
-    --safe-h: calc(100vh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+    color-scheme: dark; --drag: 0px;
+    --st: env(safe-area-inset-top, 0px); --sr: env(safe-area-inset-right, 0px);
+    --sb: env(safe-area-inset-bottom, 0px); --sl: env(safe-area-inset-left, 0px);
+    /* The page fills the screen; the 4:3 screens (main menu, version) stay inside the safe area. */
+    --safe-w: calc(100vw - var(--sl) - var(--sr));
+    --safe-h: calc(100vh - var(--st) - var(--sb));
 }
-* { box-sizing: border-box; }
-html, body { margin: 0; width: 100%; height: 100%; background: black; }
-body { display: grid; place-items: center;
-    padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; width: 100%; height: 100%; background: black; overflow: hidden; }
+body { display: grid; place-items: center; padding: var(--st) var(--sr) var(--sb) var(--sl);
+    touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 #dashboard { width: min(var(--safe-w), var(--safe-h) * 4 / 3); }
-/* Taller than 4:3 (a phone held upright, a folded phone): the grid screens fill the whole
-   screen, so every row fits and the ground runs under the camera and home bar. Their parts
-   stay inside the safe area. The 4:3 menus keep their shape. */
-@media (max-aspect-ratio: 4/3) {
-    :root { --st: env(safe-area-inset-top, 0px); --sr: env(safe-area-inset-right, 0px);
-        --sb: env(safe-area-inset-bottom, 0px); --sl: env(safe-area-inset-left, 0px); }
-    #dashboard:has(> .recomp-browser) { position: fixed; inset: 0; width: auto; }
-    .recomp-browser, .recomp-browser > .ps2-screen__frame { height: 100%; aspect-ratio: auto; }
-    .recomp-browser .recomp-heading { top: calc(5% + var(--st)); left: calc(5% + var(--sl)); }
-    .recomp-browser .recomp-grid { inset: calc(17% + var(--st)) calc(5% + var(--sr)) calc(30% + var(--sb)) calc(5% + var(--sl)); }
-    .recomp-browser .recomp-info { inset: auto calc(8% + var(--sr)) calc(17% + var(--sb)) calc(8% + var(--sl)); }
-    .recomp-browser .ps2-osd-hints { left: calc(var(--u) * 60 + var(--sl)); right: calc(var(--u) * 60 + var(--sr));
-        bottom: calc(var(--u) * 30 + var(--sb)); }
-}
 .ps2-screen { border-radius: 0; }
 .ps2-screen:focus-visible { box-shadow: none; }
-.recomp-heading { position: absolute; top: 5%; left: 5%; color: var(--ps2-ink-title); }
-.recomp-grid { position: absolute; inset: 17% 5% 30%; overflow: auto; display: grid; grid-template-columns: repeat(var(--columns), 1fr); align-content: start; gap: 1em; padding: 1em; }
-.recomp-grid .ps2-tile { min-height: 5.5em; }
-.recomp-info { position: absolute; inset: auto 8% 17%; max-height: 12%; overflow: auto; font-size: .86em; }
-.recomp-info progress { width: 100%; }
-@media (max-width: 600px) {
-    :root { --columns: 3; }
-    .ps2-menu__item, .ps2-hints__item { position: relative; }
-    .ps2-menu__item { font-size: max(13px, calc(var(--u) * 16.5)); height: max(22px, var(--line)); }
-    .ps2-menu__stage { --line: max(22px, calc(var(--u) * 21)); }
-    .ps2-hints__item::before { content: ''; position: absolute; inset: -12px -3px; }
-    .recomp-grid { gap: .5em; }
+
+/* Browser, System Configuration and the game menu fill the whole screen: the ground runs under
+   the camera and home bar, everything else stays inside the safe area. --f is the text size. */
+#dashboard:has(> .recomp-page) { position: fixed; inset: 0; width: auto; }
+.recomp-page { --f: clamp(16px, 11px + 1.35vmin, 25px); --side: max(20px, 4vw); --disc: clamp(104px, 34vmin, 200px); --cube: calc(var(--disc) * .5);
+    --hint: calc(var(--f) * 2.9); width: 100%; height: 100%; }
+.recomp-page > .ps2-screen__frame { height: 100%; aspect-ratio: auto; font-size: var(--f); }
+.recomp-page .ps2-ground--nebula, .recomp-page > .ps2-ground--nebula { background: radial-gradient(75% 65% at 52% 46%, #57487f 0%, #43376c 38%, #2c2448 72%, #1c1731 100%); }
+.recomp-page > .ps2-ground--fog { background: radial-gradient(130% 125% at 14% 8%, #6b6c65 0%, #55564f 24%, #40413a 50%, #282921 78%, #1a1b14 100%); }
+.recomp-page .ps2-osd-hints { left: calc(var(--side) + var(--sl)); right: calc(var(--side) + var(--sr)); bottom: calc(var(--f) * .5 + var(--sb));
+    height: calc(var(--f) * 2.2); font-size: calc(var(--f) * .94); }
+.ps2-hints__item { position: relative; }
+.ps2-hints__item::before { content: ''; position: absolute; inset: -14px -10px; }
+.recomp-heading { color: var(--ps2-ink-title); font-size: calc(var(--f) * 1.25); line-height: 1.2; }
+.recomp-slide { transform: translateX(var(--drag)); }
+
+.recomp-page > .ps2-screen__frame > .recomp-heading { position: absolute; z-index: 2; top: calc(var(--st) + var(--f) * 1.1); left: calc(var(--side) + var(--sl)); right: calc(var(--side) + var(--sr)); }
+/* The main menu keeps its layout (words right of centre, the orbit beside them) at a size a thumb can hit. */
+.recomp-home > .ps2-screen__frame { --u: min(100vw / 300, max(1.3px, 100vmin / 480)); }
+.recomp-home .ps2-menu__stage { --line: max(calc(var(--u) * 21), 44px); left: min(48.75%, 100% - var(--u) * 186); top: calc(48% - var(--line)); }
+.recomp-home .ps2-menu__item { min-width: calc(var(--u) * 170); text-align: left; touch-action: none; }
+
+.recomp-grid { position: absolute; inset: calc(var(--st) + var(--f) * 3) var(--sr) calc(var(--sb) + var(--hint) + var(--f) * 2.6) var(--sl); padding: var(--f) var(--side) 28px;
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(var(--disc) * 1.14), 1fr)); grid-auto-rows: max-content; align-content: start; gap: calc(var(--f) * 1.3) 8px;
+    overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; touch-action: pan-y;
+    -webkit-mask: linear-gradient(transparent, #000 18px, #000 calc(100% - 28px), transparent);
+    mask: linear-gradient(transparent, #000 18px, #000 calc(100% - 28px), transparent); }
+.recomp-grid::-webkit-scrollbar, .recomp-rows::-webkit-scrollbar { display: none; }
+.recomp-grid .ps2-tile { justify-content: flex-start; gap: calc(var(--f) * .6); min-height: 44px; touch-action: pan-y; }
+.recomp-grid .ps2-tile__icon { height: var(--disc); align-items: center; }
+.recomp-grid .ps2-tile__label { position: relative; z-index: 1; font-size: calc(var(--f) * 1.05); line-height: 1.2; max-width: 100%; text-wrap: balance; }
+.recomp-grid .ps2-tile__bloom { top: calc(var(--disc) / 2); width: calc(var(--disc) * 1.5); aspect-ratio: 1; }
+.recomp-pause .ps2-tile__bloom { width: calc(var(--disc) * 1.15); opacity: 0; }
+.recomp-pause .ps2-tile--selected .ps2-tile__bloom { opacity: .55; }
+.ps2-tile:active .ps2-tile__icon { filter: brightness(1.25); }
+.recomp-pause .recomp-grid { align-content: center; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.recomp-info { position: absolute; z-index: 2; left: calc(var(--side) + var(--sl)); right: calc(var(--side) + var(--sr)); bottom: calc(var(--sb) + var(--hint));
+    display: flex; flex-direction: column; justify-content: flex-end; min-height: 1.3em; max-height: calc(var(--f) * 2.6); overflow: hidden; font-size: calc(var(--f) * .94); }
+.recomp-info progress { width: 100%; height: 6px; margin-top: 5px; accent-color: #4fc3f0; }
+
+/* upright: the wheel above the settings; on its side: beside them */
+.recomp-config { --wheel: min(74vw, 38vh); }
+.recomp-wheel { position: absolute; width: var(--wheel); height: var(--wheel); left: calc(50% - var(--wheel) / 2); top: calc(var(--st) + var(--f) * 1.4); pointer-events: none; }
+.recomp-clock { position: absolute; z-index: 2; top: calc(var(--st) + var(--f) * .5); left: calc(var(--side) + var(--sl)); right: calc(var(--side) + var(--sr)); font-size: calc(var(--f) * .9); }
+.recomp-panel { position: absolute; z-index: 3; display: flex; flex-direction: column; left: calc(var(--side) + var(--sl)); right: calc(var(--side) + var(--sr));
+    top: calc(var(--st) + var(--wheel) + var(--f) * 2); bottom: calc(var(--sb) + var(--hint)); }
+.recomp-tabs { display: flex; gap: calc(var(--f) * 1.6); margin: 4px 0 2px; }
+.recomp-tabs button { position: relative; min-height: 44px; padding: 0; border: 0; background: none; color: var(--ps2-ink-2); font: inherit; text-shadow: inherit; touch-action: pan-y; }
+.recomp-tabs button::before { content: ''; position: absolute; inset: 0 -12px; }
+.recomp-tabs .on { color: var(--ps2-ink); }
+.recomp-tabs .on::after { content: ''; position: absolute; left: 0; right: 0; bottom: 7px; height: 2px; background: currentColor; }
+.recomp-tabs .cursor { color: var(--ps2-ink-focus); }
+.recomp-rows { flex: 1; min-height: 0; margin: 0 -12px; padding: 0 12px 24px; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; touch-action: pan-y;
+    -webkit-mask: linear-gradient(#000 calc(100% - 28px), transparent); mask: linear-gradient(#000 calc(100% - 28px), transparent); }
+.recomp-row { position: relative; }
+.recomp-line { display: flex; align-items: center; gap: 12px; width: 100%; min-height: max(46px, calc(var(--f) * 2.5)); padding: 4px 30px 4px 0; border: 0; background: none;
+    color: var(--ps2-ink); font: inherit; text-align: left; text-shadow: inherit; touch-action: pan-y; }
+.recomp-line span { flex: 1 1 auto; }
+.recomp-line b { flex: 0 1 auto; max-width: 58%; font-weight: inherit; text-align: right; color: var(--ps2-ink); }
+.recomp-line:disabled { color: var(--ps2-ink-2); }
+.on > .recomp-line, .recomp-line:active { color: var(--ps2-ink-focus); }
+.on > .recomp-line b { margin-right: 34px; }
+.recomp-step { position: absolute; top: 0; right: -8px; width: 40px; height: max(46px, calc(var(--f) * 2.5)); padding: 0; border: 0; background: none; touch-action: pan-y; }
+.recomp-step.back { right: 30px; }
+.recomp-step::after { content: ''; position: absolute; left: 50%; top: 50%; translate: -50% -50%; border: 6px solid transparent; border-left: 9px solid var(--ps2-ink-focus); border-right: 0; }
+.recomp-step.back::after { border: 6px solid transparent; border-right: 9px solid var(--ps2-ink-focus); border-left: 0; }
+.recomp-choices { padding-left: calc(var(--f) * 1.2); }
+.recomp-choices button { display: block; width: 100%; min-height: 44px; padding: 4px 0; border: 0; background: none; color: var(--ps2-ink); font: inherit; text-align: left; text-shadow: inherit; touch-action: pan-y; }
+.recomp-choices button.on, .recomp-choices button:active { color: var(--ps2-ink-focus); }
+.recomp-choices button[aria-checked=true]::after { content: ' ✓'; }
+.recomp-panel > .recomp-info { position: static; }
+
+@media (orientation: landscape) {
+    .recomp-pause .recomp-grid { grid-template-columns: repeat(auto-fit, minmax(calc(var(--disc) * 1.1), 1fr)); }
+    .recomp-config { --wheel: min(42vw, 72vh); }
+    .recomp-wheel { left: calc(var(--sl) + 2vw); top: calc(47% - var(--wheel) / 2); }
+    .recomp-panel { left: 51%; top: calc(var(--st) + var(--f) * 1.1); }
+    .recomp-clock { display: none; }
 }
+@media (orientation: landscape) and (min-height: 600px) {
+    .recomp-clock { display: flex; }
+    .recomp-panel { top: calc(var(--st) + 16vh); bottom: calc(var(--sb) + 9vh); }
+}
+
+/* The 4:3 screens on a small screen: text and lines a finger can read and hit. */
+@media (max-width: 600px) {
+    .ps2-menu__item { position: relative; font-size: max(13px, calc(var(--u) * 16.5)); height: max(22px, var(--line)); }
+    .ps2-menu__stage { --line: max(22px, calc(var(--u) * 21)); }
+    .ps2-ver__head, .ps2-ver__table { font-size: max(13px, calc(var(--u) * 13)); }
+    .ps2-ver__table { top: calc(var(--u) * 186); }
+}
+@media (prefers-reduced-motion: reduce) { .recomp-slide { transform: none; } }

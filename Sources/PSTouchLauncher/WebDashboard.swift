@@ -24,6 +24,9 @@ struct WebDashboard: DashboardRepresentable {
         weak var web: WKWebView?
         var timer: Timer?
         var previous: Int?
+        #if os(iOS)
+        private let taps = UISelectionFeedbackGenerator()
+        #endif
 
         init(screen: ConsoleLauncher) { self.screen = screen }
 
@@ -32,6 +35,13 @@ struct WebDashboard: DashboardRepresentable {
             if let state = message.body as? [String: Bool], state["ready"] == true {
                 ready = true
                 publish()
+                return
+            }
+            // The cursor moved under a finger or a D-pad: a light tap, as in the system's pickers.
+            if let state = message.body as? [String: Bool], state["tick"] == true {
+                #if os(iOS)
+                taps.selectionChanged()
+                #endif
                 return
             }
             guard !screen.busy else { return }

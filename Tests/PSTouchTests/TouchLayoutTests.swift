@@ -79,6 +79,27 @@ final class TouchLayoutGeometryTests: XCTestCase {
         }
     }
 
+    /// An iPad is held at its sides: buttons stay thumb-sized, and the shoulders
+    /// come down to the hands. Select, Start and Menu stay at the top.
+    func testTabletControlsStayInReach() {
+        for size in [CGSize(width: 1133, height: 744), CGSize(width: 1194, height: 834), CGSize(width: 1376, height: 1032)] {
+            for layout in [RGPTouchLayout.playStation, .xbox] {
+                let pad = makePad(layout, size)
+                let cross = pad.frame(ofControl: "Cross")
+                XCTAssertEqual(cross.width, 58, accuracy: 0.5, "\(size)")
+                XCTAssertLessThan(cross.maxY - pad.frame(ofControl: "R1").minY, 560, "R1 near the face buttons at \(size)")
+                XCTAssertLessThan(pad.frame(ofControl: "Menu").maxY, 100, "menu at the top at \(size)")
+                XCTAssertGreaterThan(size.height - cross.maxY, 40, "lifted off the bottom edge at \(size)")
+            }
+            let racing = makePad(.racing, size, title: "BLES00175")
+            XCTAssertLessThan(racing.frame(ofControl: "Gas").maxY - racing.frame(ofControl: "Gear up").minY, 560, "\(size)")
+            XCTAssertLessThan(racing.frame(ofControl: "Menu").maxY, 90)
+        }
+        let panel = makePad(.playStation, CGSize(width: 1032, height: 700), separate: true)
+        XCTAssertLessThan(panel.frame(ofControl: "Right").maxX, 290, "D-pad by the left hand")
+        XCTAssertGreaterThan(panel.frame(ofControl: "Square").minX, 1032 - 290, "face buttons by the right hand")
+    }
+
     func testRacingPedalsAndSteering() {
         for (size, separate) in [(phone, false), (portrait, true), (fold, true), (tablet, true)] {
             let pad = makePad(.racing, size, separate: separate, title: "SLES_535.59")
@@ -196,6 +217,8 @@ final class TouchLayoutGeometryTests: XCTestCase {
     /// Every control fits on screen and no two overlap, in every layout and size.
     func testNothingOverlaps() {
         let sizes: [(CGSize, Bool)] = [(phone, false), (CGSize(width: 1194, height: 834), false),
+                                       (CGSize(width: 1133, height: 744), false), (CGSize(width: 1376, height: 1032), false),
+                                       (CGSize(width: 1032, height: 700), true),
                                        (CGSize(width: 667, height: 375), false),
                                        (portrait, true), (fold, true), (tablet, true)]
         let titles: [String?] = [nil, "high-stakes", "SLUS_203.62", "SLES_535.59", "BLES00175", "BLES01894"]
