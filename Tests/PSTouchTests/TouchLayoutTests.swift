@@ -91,6 +91,7 @@ final class TouchLayoutGeometryTests: XCTestCase {
                 XCTAssertEqual(start.midY, menu.midY, accuracy: 0.5, "\(size)")
                 XCTAssertEqual(select.size.width, menu.size.width, accuracy: 0.5)
                 XCTAssertEqual(start.size.width, menu.size.width, accuracy: 0.5)
+                XCTAssertEqual(menu.width, menu.height, accuracy: 0.5, "bare icons, as in Racing, at \(size)")
                 XCTAssertLessThan(select.maxX, menu.minX)
                 XCTAssertGreaterThan(start.minX, menu.maxX)
                 for name in ["L1", "L2", "R1", "R2"] {

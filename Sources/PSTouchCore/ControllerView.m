@@ -214,7 +214,6 @@ static CFTypeRef labelFont(void) {
     uint32_t      _shown;            /* slots drawn pressed */
     uint32_t      _accessibilitySlots;
     CGRect        _menuRect;
-    CAShapeLayer* _menuShape;
     CAShapeLayer* _menuIcon;
     CALayer*      _controls;          /* holds every layer; racing sets its opacity */
     /* racing */
@@ -288,11 +287,6 @@ static CFTypeRef labelFont(void) {
         _stickKnob[s].fillColor = [PadColor colorWithWhite:1 alpha:0.30].CGColor;
         [_controls addSublayer:_stickKnob[s]];
     }
-    _menuShape = [CAShapeLayer layer];
-    _menuShape.fillColor = [PadColor colorWithWhite:1 alpha:0.18].CGColor;
-    _menuShape.strokeColor = [PadColor colorWithWhite:1 alpha:0.45].CGColor;
-    _menuShape.lineWidth = 1.5;
-    [_controls addSublayer:_menuShape];
     _menuIcon = [CAShapeLayer layer];
     [_controls addSublayer:_menuIcon];
     for (int k = 0; k < 4; k++) {
@@ -437,9 +431,6 @@ static int extraIcon(const char *label) {
         if (_steering) [self drawRacingSlot:i];
         else [self drawSlot:i];
     }
-    /* the menu: the same pill as Select and Start; racing draws only the icon */
-    if (!_steering) assignPath(_menuShape, pill(_menuRect));
-    _menuShape.hidden = _steering;
     drawTopIcon(_menuIcon, ICON_MENU, _menuRect, _unit);
     for (int s = 0; s < 2; s++) {
         _stickBase[s].fillColor = [PadColor colorWithWhite:1 alpha:_steering ? 0.14 : 0.08].CGColor;
@@ -490,8 +481,8 @@ static void drawTopIcon(CAShapeLayer *layer, int icon, CGRect r, CGFloat u) {
 - (void)drawSlot:(int)i {
     const Slot *slot = &_slot[i];
     const CGRect r = slot->rect;
-    _shape[i].strokeColor = [PadColor colorWithWhite:1 alpha:0.45].CGColor;
-    _shape[i].lineWidth = 1.5;
+    _shape[i].strokeColor = slot->bare ? NULL : [PadColor colorWithWhite:1 alpha:0.45].CGColor;
+    _shape[i].lineWidth = slot->bare ? 0 : 1.5;
     _decor[i].fillColor = [PadColor colorWithWhite:1 alpha:0.75].CGColor;
     _decor[i].strokeColor = NULL;
     _text[i].font = labelFont();
@@ -681,7 +672,7 @@ static CGRect largeArea(CGRect safe, CGFloat u, CGFloat rows, CGFloat margin) {
 
     /* over the game: at the top edge. In a panel: level with the shoulders. */
     const CGFloat ty = self.separatePanel ? T + sh / 2 : CGRectGetMinY(safe) + (margin + 0.32) * u;
-    [self addTopRow:CGPointMake(W / 2, ty) size:CGSizeMake(1.05 * u, 0.64 * u) gap:0.16 * u];
+    [self addTopRow:CGPointMake(W / 2, ty) unit:u];
 
     if (!_sticks) return;
     const CGFloat su = 0.7 * u, beside = _stickRadius + 0.25 * u + su / 2;
@@ -729,7 +720,7 @@ static CGRect largeArea(CGRect safe, CGFloat u, CGFloat rows, CGFloat margin) {
 
     _unit = u;
     /* Select, the menu, Start */
-    [self addTopRow:CGPointMake(W / 2, T + 0.3 * u) size:CGSizeMake(1.05 * u, 0.6 * u) gap:0.2 * u];
+    [self addTopRow:CGPointMake(W / 2, T + 0.3 * u) unit:u];
 
     /* L3 / R3: small, beside the stick homes */
     if (!_sticks) return;
@@ -780,7 +771,7 @@ static CGRect largeArea(CGRect safe, CGFloat u, CGFloat rows, CGFloat margin) {
     _unit = u;
     /* Select, the menu, Start: between the shoulders where they fit, else under them */
     const BOOL fits = w - 2*(inset+2*sw+0.16*u) >= 3.7*u;
-    [self addTopRow:CGPointMake(middle, top+inset+(fits ? sh/2 : sh+0.55*u)) size:CGSizeMake(1.0*u, 0.64*u) gap:0.15*u];
+    [self addTopRow:CGPointMake(middle, top+inset+(fits ? sh/2 : sh+0.6*u)) unit:u];
 
     if (!_sticks) return;
     CGPoint l3 = xbox ? CGPointMake(_stickHome[0].x+1.52*u, _stickHome[0].y) : CGPointMake(xLeft+1.52*u, sy);
@@ -789,14 +780,12 @@ static CGRect largeArea(CGRect safe, CGFloat u, CGFloat rows, CGFloat margin) {
     [self add:centered(r3, 0.70*u, 0.70*u) mask:RGPButtonR3 label:"R3" name:"R3" shape:SHAPE_ROUND slide:SLIDE_NONE];
 }
 
-// Three equal pills in one row, middle one the menu. Icons, no text.
-- (void)addTopRow:(CGPoint)c size:(CGSize)size gap:(CGFloat)gap {
-    const CGFloat step = size.width + gap;
-    [self add:centered(CGPointMake(c.x - step, c.y), size.width, size.height) mask:RGPButtonSelect label:NULL name:"Select" shape:SHAPE_PILL slide:SLIDE_NONE];
-    _slot[_count - 1].icon = ICON_SELECT;
-    _menuRect = centered(c, size.width, size.height);
-    [self add:centered(CGPointMake(c.x + step, c.y), size.width, size.height) mask:RGPButtonStart label:NULL name:"Start" shape:SHAPE_PILL slide:SLIDE_NONE];
-    _slot[_count - 1].icon = ICON_START;
+// Select, the menu and Start: three bare icons in one row, the same on every layout.
+- (void)addTopRow:(CGPoint)c unit:(CGFloat)u {
+    const CGFloat size = 1.1 * u, step = 1.25 * u;
+    [self addBare:centered(CGPointMake(c.x - step, c.y), size, size) mask:RGPButtonSelect name:"Select" icon:ICON_SELECT];
+    _menuRect = centered(c, size, size);
+    [self addBare:centered(CGPointMake(c.x + step, c.y), size, size) mask:RGPButtonStart name:"Start" icon:ICON_START];
 }
 
 // Accept and back sit with the menu D-pad; a held touch slides between them.
@@ -843,10 +832,7 @@ static BOOL menuButtonFor(RGPRacingControl control) {
                text:TEXT_RIGHT slide:SLIDE_NONE];
 
     /* Select, menu and Start: always there, top middle */
-    const CGFloat tb = 1.1 * u, ty = CGRectGetMinY(safe) + margin + 0.3 * u;
-    [self addBare:centered(CGPointMake(M - 1.25 * u, ty), tb, tb) mask:RGPButtonSelect name:"Select" icon:ICON_SELECT];
-    _menuRect = centered(CGPointMake(M, ty), tb, tb);
-    [self addBare:centered(CGPointMake(M + 1.25 * u, ty), tb, tb) mask:RGPButtonStart name:"Start" icon:ICON_START];
+    [self addTopRow:CGPointMake(M, CGRectGetMinY(safe) + margin + 0.3 * u) unit:u];
 
     /* the rest in a column beside the brake, bottom up; extra, accept and back
        only when no other control already presses their button. The column
@@ -1254,8 +1240,8 @@ static const CGFloat kPedalLight = 0.1, kPedalFull = 0.85;
     for (int i = 0; i < _count; i++) {
         const BOOL down = (_shown & (1u << i)) != 0;
         const BOOL pedal = _slot[i].shape == SHAPE_PEDAL;
-        const CGFloat alpha = !_steering ? (down ? 0.55 : 0.18)
-                            : down && !pedal ? (_slot[i].bare ? 0.2 : 0.4) : _slot[i].bare ? 0 : 0.14;
+        const CGFloat alpha = _slot[i].bare ? (down ? 0.2 : 0)
+                            : !_steering ? (down ? 0.55 : 0.18) : down && !pedal ? 0.4 : 0.14;
         _shape[i].fillColor = [PadColor colorWithWhite:1 alpha:alpha].CGColor;
         if (pedal) [self drawPedalFill:i amount:!down ? 0 : self.onPressure ? _amount[i] : 1];
     }
