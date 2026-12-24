@@ -6,6 +6,16 @@ Console-style touch controls, screen layouts and PS1, PS2 and PS3 style menus fo
 
 The package owns the D-pad arrows, button and stick placement, simultaneous touch tracking, and hit regions for accessibility. In portrait it gives the game and controller half the screen each. On a partially folded iPhone Duo it uses the active horizontal division to leave the hinge clear. In landscape the controls overlay the game. The launcher menus handle navigation, controller selection, import progress and the in-game overlay. The host app supplies the games and actions.
 
+<p align="center">
+  <img src="Pictures/racing-iphone-sideways.jpg" alt="Racing controls on an iPhone held sideways" width="640">
+</p>
+<p align="center">
+  <img src="Pictures/racing-ipad-sideways.jpg" alt="Racing controls on an iPad held sideways" width="52%">
+  <img src="Pictures/racing-fold-inside-upright.jpg" alt="Racing controls on an open foldable iPhone held upright" width="30%">
+</p>
+
+The racing controls on iPhone, iPad and an open foldable iPhone. See [`Pictures`](Pictures/README.md) for every layout and screen.
+
 | Product | What it gives you |
 | --- | --- |
 | `PSTouchCore` | Native touch controller view, screen layout and input conversion (Objective-C, usable from C and C++) |
@@ -251,4 +261,4 @@ The native touch view began as the author's inFAMOUSreborn iOS controller at `7d
 
 ## License
 
-MIT, see `LICENSE`. The exceptions are listed in `THIRD_PARTY_NOTICES.md`.
+MIT, see `LICENSE`. The exceptions are listed in `THIRD_PARTY_NOTICES.md`. The photo in `Pictures` is under the Unsplash License.
