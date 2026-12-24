@@ -262,8 +262,6 @@ static CFTypeRef labelFont(void) {
     for (int i = 0; i < MAX_SLOTS; i++) {
         _shape[i] = [CAShapeLayer layer];
         _shape[i].fillColor = [PadColor colorWithWhite:1 alpha:0.18].CGColor;
-        _shape[i].strokeColor = [PadColor colorWithWhite:1 alpha:0.45].CGColor;
-        _shape[i].lineWidth = 1.5;
         [_controls addSublayer:_shape[i]];
         _fill[i] = [CAShapeLayer layer];
         _fill[i].fillColor = [PadColor colorWithWhite:1 alpha:0.1].CGColor;
@@ -280,8 +278,6 @@ static CFTypeRef labelFont(void) {
     for (int s = 0; s < 2; s++) {
         _stickBase[s] = [CAShapeLayer layer];
         _stickBase[s].fillColor = [PadColor colorWithWhite:1 alpha:0.08].CGColor;
-        _stickBase[s].strokeColor = [PadColor colorWithWhite:1 alpha:0.35].CGColor;
-        _stickBase[s].lineWidth = 1.5;
         [_controls addSublayer:_stickBase[s]];
         _stickKnob[s] = [CAShapeLayer layer];
         _stickKnob[s].fillColor = [PadColor colorWithWhite:1 alpha:0.30].CGColor;
@@ -450,9 +446,8 @@ static int extraIcon(const char *label) {
     }
     drawTopIcon(_menuIcon, ICON_MENU, _menuRect, _unit);
     for (int s = 0; s < 2; s++) {
-        _stickBase[s].fillColor = [PadColor colorWithWhite:1 alpha:_steering ? 0.14 : 0.08].CGColor;
-        _stickBase[s].strokeColor = _steering ? NULL : [PadColor colorWithWhite:1 alpha:0.35].CGColor;
-        _stickKnob[s].fillColor = [PadColor colorWithWhite:1 alpha:_steering ? 0.55 : 0.30].CGColor;
+        _stickBase[s].fillColor = [PadColor colorWithWhite:1 alpha:0.14].CGColor;
+        _stickKnob[s].fillColor = [PadColor colorWithWhite:1 alpha:0.55].CGColor;
     }
     const CGFloat ws = _stickRadius / 64;   /* the wheel drawing's rim radius is 64 */
     _wheelPart[0].lineWidth = 9 * ws;
@@ -494,13 +489,11 @@ static void drawTopIcon(CAShapeLayer *layer, int icon, CGRect r, CGFloat u) {
     layer.lineCap = kCALineCapRound;
 }
 
-// The classic look: outlined round buttons with their PlayStation label.
+// The classic look: soft round buttons with their PlayStation label, no border.
 - (void)drawSlot:(int)i {
     const Slot *slot = &_slot[i];
     const CGRect r = slot->rect;
-    const BOOL key = slot->shape == SHAPE_KEY, outlined = !slot->bare && !key;   /* the shoulders look as in Racing */
-    _shape[i].strokeColor = outlined ? [PadColor colorWithWhite:1 alpha:0.45].CGColor : NULL;
-    _shape[i].lineWidth = outlined ? 1.5 : 0;
+    const BOOL key = slot->shape == SHAPE_KEY;
     _decor[i].fillColor = [PadColor colorWithWhite:1 alpha:0.75].CGColor;
     _decor[i].strokeColor = NULL;
     _text[i].font = labelFont();
@@ -536,8 +529,6 @@ static void drawTopIcon(CAShapeLayer *layer, int icon, CGRect r, CGFloat u) {
     const CGFloat u = _unit;
     CAShapeLayer *decor = _decor[i];
     CATextLayer *text = _text[i];
-    _shape[i].lineWidth = 0;
-    _shape[i].strokeColor = NULL;
     const CGFloat corner = slot->shape == SHAPE_PEDAL ? 0.22 * r.size.width : 0.3 * r.size.height;
     assignPath(_shape[i], slot->shape == SHAPE_PEDAL || slot->shape == SHAPE_KEY
                               ? CGPathCreateWithRoundedRect(r, corner, corner, NULL) : oval(r));
@@ -1248,7 +1239,6 @@ static const CGFloat kPedalLight = 0.1, kPedalFull = 0.85;
         const BOOL down = (_shown & (1u << i)) != 0;
         const BOOL pedal = _slot[i].shape == SHAPE_PEDAL;
         const CGFloat alpha = _slot[i].bare ? (down ? 0.2 : 0)
-                            : !_steering && _slot[i].shape != SHAPE_KEY ? (down ? 0.55 : 0.18)
                             : down && !pedal ? 0.4 : 0.14;
         _shape[i].fillColor = [PadColor colorWithWhite:1 alpha:alpha].CGColor;
         if (pedal) [self drawPedalFill:i amount:!down ? 0 : self.onPressure ? _amount[i] : 1];
