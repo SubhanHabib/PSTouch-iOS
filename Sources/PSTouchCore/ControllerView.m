@@ -477,11 +477,12 @@ static CGPathRef arrowPath(CGRect r, int arrow) {
     return path;
 }
 
-// Select, the menu and Start: three icons in one row, all the same white.
+// Select, the menu and Start: three icons in one row, small and no brighter
+// than the other buttons' letters. Only the drawing is small, not the touch area.
 static void drawTopIcon(CAShapeLayer *layer, int icon, CGRect r, CGFloat u) {
     const Icon *ic = &kIcons[icon];
-    const CGFloat w = MIN(ic->size * u, 0.6 * r.size.width);
-    const CGColorRef white = [PadColor colorWithWhite:1 alpha:0.9].CGColor;
+    const CGFloat w = 0.75 * MIN(ic->size * u, 0.6 * r.size.width);
+    const CGColorRef white = [PadColor colorWithWhite:1 alpha:0.75].CGColor;
     assignPath(layer, iconPath(icon, centered(CGPointMake(CGRectGetMidX(r), CGRectGetMidY(r)), w, w * ic->h / ic->w)));
     layer.fillColor = ic->fill ? white : NULL;
     layer.strokeColor = ic->fill ? NULL : white;
