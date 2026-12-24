@@ -151,6 +151,35 @@ final class TouchLayoutGeometryTests: XCTestCase {
         XCTAssertLessThan(outer.frame(ofControl: "L1").minY, 20, "shoulders in the top corners, as on an iPhone")
     }
 
+    /// iPad and foldable: the two hands mirror each other, every column has straight
+    /// edges, and the margins to the side and bottom edges match.
+    func testLargeScreensAreMirroredAndAligned() {
+        let cases: [(CGSize, Bool)] = [(CGSize(width: 1210, height: 834), false), (CGSize(width: 951, height: 669), false),
+                                       (CGSize(width: 669, height: 475.5), true), (CGSize(width: 466, height: 309), true)]
+        for (size, separate) in cases {
+            let pad = makePad(.playStation, size, separate: separate)
+            for (left, right) in [("L1", "R1"), ("L2", "R2"), ("Left", "Circle"), ("Right", "Square"), ("Up", "Triangle"),
+                                  ("Down", "Cross"), ("LeftStick", "RightStick"), ("L3", "R3")] {
+                let a = pad.frame(ofControl: left), b = pad.frame(ofControl: right)
+                XCTAssertEqual(a.minX, size.width - b.maxX, accuracy: 0.5, "\(left) mirrors \(right) at \(size)")
+                XCTAssertEqual(a.midY, b.midY, accuracy: 0.5, "\(left) level with \(right) at \(size)")
+                XCTAssertEqual(a.width, b.width, accuracy: 0.5)
+            }
+            let l1 = pad.frame(ofControl: "L1"), stick = pad.frame(ofControl: "LeftStick")
+            XCTAssertEqual(l1.minX, pad.frame(ofControl: "Left").minX, accuracy: 0.5, "one left edge at \(size)")
+            XCTAssertEqual(pad.frame(ofControl: "L2").maxX, pad.frame(ofControl: "Right").maxX, accuracy: 0.5)
+            XCTAssertEqual(stick.midX, pad.frame(ofControl: "Up").midX, accuracy: 0.5, "stick under the D-pad at \(size)")
+            XCTAssertGreaterThanOrEqual(size.height - stick.maxY, l1.minX - 0.5, "bottom margin at \(size)")
+            XCTAssertLessThan(size.height - stick.maxY, 100, "\(size)")
+            if size.width < 600 { continue }
+            let racing = makePad(.racing, size, separate: separate, title: "BLES00682")
+            let steering = racing.frame(ofControl: "Steering"), gas = racing.frame(ofControl: "Gas")
+            XCTAssertEqual(steering.minX, size.width - gas.maxX, accuracy: 3, "\(size)")
+            XCTAssertEqual(steering.maxY, gas.maxY, accuracy: 3, "\(size)")
+            XCTAssertEqual(steering.midX, racing.frame(ofControl: "Up").midX, accuracy: 0.5, "\(size)")
+        }
+    }
+
     func testRacingPedalsAndSteering() {
         for (size, separate) in [(phone, false), (portrait, true), (fold, true), (tablet, true)] {
             let pad = makePad(.racing, size, separate: separate, title: "SLES_535.59")
@@ -271,7 +300,10 @@ final class TouchLayoutGeometryTests: XCTestCase {
                                        (CGSize(width: 1133, height: 744), false), (CGSize(width: 1376, height: 1032), false),
                                        (CGSize(width: 1032, height: 700), true),
                                        (CGSize(width: 667, height: 375), false),
-                                       (portrait, true), (fold, true), (tablet, true)]
+                                       (portrait, true), (fold, true), (tablet, true),
+                                       (CGSize(width: 951, height: 669), false), (CGSize(width: 669, height: 475.5), true),
+                                       (CGSize(width: 466, height: 339), true), (CGSize(width: 466, height: 309), true),
+                                       (CGSize(width: 678, height: 466), false)]
         let titles: [String?] = [nil, "high-stakes", "SLUS_203.62", "SLES_535.59", "BLES00175", "BLES01894"]
         var racing: [(String, Any)] = steeringStyles.map { (RGPRacingSteeringKey, $0) }
         racing += [(RGPRacingSizeKey, 115), (RGPRacingSizeKey, 90)]

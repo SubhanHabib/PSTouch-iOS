@@ -413,7 +413,12 @@ static int extraIcon(const char *label) {
         const CGFloat base = self.separatePanel ? fmin(60, fmin(sw / 8.9, sh / 6.1))
                                                 : overlayUnit(sw, W, H);
         /* sw / 11: the pedals and the button column beside them stay in the right half */
-        [self layoutRacing:safe unit:fmin(base * RGPRacingSizeForTitle(_titleID), fmin(sw / 11, sh / 8.1))];
+        const CGFloat rows = isLarge(safe, self.separatePanel) ? kLargeRacingRows : 8.1;
+        [self layoutRacing:safe unit:fmin(base * RGPRacingSizeForTitle(_titleID), fmin(sw / 11, sh / rows))];
+    } else if (isLarge(safe, self.separatePanel)) {
+        [self layoutColumns:safe compact:NO];
+    } else if (self.separatePanel && CGRectGetHeight(safe) / 6.6 < fmin(60, CGRectGetWidth(safe) / 8.9)) {
+        [self layoutColumns:safe compact:YES];   /* a short panel, as on the foldable's outer screen */
     } else if (self.separatePanel) {
         [self layoutSeparatePanel:safe];
     } else {
@@ -619,15 +624,71 @@ static CGFloat overlayUnit(CGFloat safeWidth, CGFloat W, CGFloat H) {
     return fmin(safeWidth / 12.5, fmin(58, fmax(40.0, fmin(W, H) * 0.085)));
 }
 
-// Where two hands holding the device can reach. A phone's whole height; on a
-// tablet or an opened foldable a band at the sides, a little above the bottom edge, so that the
-// shoulder buttons sit by the thumbs and not in the far top corners.
-static CGRect handArea(CGRect safe, CGFloat u) {
-    const CGFloat h = CGRectGetHeight(safe), need = 9.75 * u;
-    /* 600: iPads and the open iPhone Duo (669 points across), never an outer or a plain phone screen */
-    if (fmin(CGRectGetWidth(safe), h) < 600 || h <= need) return safe;
-    const CGFloat lift = fmin(0.06 * h, h - need);
-    return CGRectMake(CGRectGetMinX(safe), CGRectGetMaxY(safe) - lift - need, CGRectGetWidth(safe), need);
+// iPads and the open iPhone Duo (669 points across), never an outer or a plain
+// phone screen. A panel under the game counts by its width alone.
+static BOOL isLarge(CGRect safe, BOOL panel) {
+    const CGFloat w = CGRectGetWidth(safe);
+    return (panel ? w : fmin(w, CGRectGetHeight(safe))) >= 600;
+}
+
+// Large screens: the height of each layout in buttons, with its margins.
+static const CGFloat kLargeRows = 8.2, kLargeRacingRows = 8.5, kLargeMargin = 0.5;
+
+// Where two hands holding a large screen can reach: a band at the sides with the
+// same margin to the left, right and bottom edges, raised a little on taller screens.
+static CGRect largeArea(CGRect safe, CGFloat u, CGFloat rows, CGFloat margin) {
+    const CGFloat m = margin * u, need = rows * u;
+    const CGFloat lift = 0.15 * fmax(0, CGRectGetHeight(safe) - need);
+    return CGRectMake(CGRectGetMinX(safe) + m, CGRectGetMaxY(safe) - lift - need + m,
+                      CGRectGetWidth(safe) - 2 * m, need - 2 * m);
+}
+
+// iPad and the open iPhone Duo, over the game or in a panel under it. Each hand
+// gets one column, and the two mirror each other: the shoulder pair is exactly as
+// wide as the diamond below it, and the stick is centred under that. Xbox-style
+// swaps the left column and brings the lower row in, as on that controller.
+// Compact is the same with less space between the rows, for a short panel.
+- (void)layoutColumns:(CGRect)safe compact:(BOOL)compact {
+    const CGFloat W = self.bounds.size.width, H = self.bounds.size.height;
+    const CGFloat rows = compact ? 7.2 : kLargeRows, margin = compact ? 0.3 : kLargeMargin;
+    const CGFloat u = self.separatePanel ? fmin(58, fmin(CGRectGetWidth(safe) / 11, CGRectGetHeight(safe) / rows))
+                                         : overlayUnit(CGRectGetWidth(safe), W, H);
+    const CGRect area = largeArea(safe, u, rows, margin);
+    const CGFloat L = CGRectGetMinX(area), R = CGRectGetMaxX(area), T = CGRectGetMinY(area), B = CGRectGetMaxY(area);
+    const CGFloat step = 1.05 * u, half = step + u / 2;   /* half a diamond, so half a column */
+    const CGFloat sh = 0.8 * u, gap = 0.16 * u, sw = half - gap / 2;
+    const BOOL xbox = _touchLayout == RGPTouchLayoutXbox;
+    _unit = u;
+    _stickRadius = (compact ? 1.1 : 1.25) * u;
+
+    const CGFloat in = xbox ? 0.7 * u : 0;
+    const CGPoint upL = CGPointMake(L + half, T + sh + (compact ? 0.3 : 0.45) * u + half), upR = CGPointMake(R - half, upL.y);
+    const CGPoint lowL = CGPointMake(upL.x + in, B - _stickRadius), lowR = CGPointMake(upR.x - in, lowL.y);
+    [self addFace:upR step:step size:u];
+    if (xbox) {
+        const CGFloat du = 0.8 * u;
+        [self addDPad:CGPointMake(lowL.x, B - 1.5 * du) step:du size:du];
+    } else {
+        [self addDPad:upL step:step size:u];
+    }
+    _stickHome[0] = xbox ? upL : lowL;
+    _stickHome[1] = lowR;
+
+    [self add:CGRectMake(L, T, sw, sh) mask:RGPButtonL1 label:"L1" name:"L1" shape:SHAPE_PILL slide:SLIDE_NONE];
+    [self add:CGRectMake(L + sw + gap, T, sw, sh) mask:RGPButtonL2 label:"L2" name:"L2" shape:SHAPE_PILL slide:SLIDE_NONE];
+    [self add:CGRectMake(R - sw, T, sw, sh) mask:RGPButtonR1 label:"R1" name:"R1" shape:SHAPE_PILL slide:SLIDE_NONE];
+    [self add:CGRectMake(R - 2 * sw - gap, T, sw, sh) mask:RGPButtonR2 label:"R2" name:"R2" shape:SHAPE_PILL slide:SLIDE_NONE];
+
+    /* over the game: at the top edge. In a panel: level with the shoulders. */
+    const CGFloat ty = self.separatePanel ? T + sh / 2 : CGRectGetMinY(safe) + (margin + 0.32) * u;
+    [self addTopRow:CGPointMake(W / 2, ty) size:CGSizeMake(1.05 * u, 0.64 * u) gap:0.16 * u];
+
+    if (!_sticks) return;
+    const CGFloat su = 0.7 * u, beside = _stickRadius + 0.25 * u + su / 2;
+    [self add:centered(CGPointMake(_stickHome[0].x + beside, _stickHome[0].y), su, su)
+         mask:RGPButtonL3 label:"L3" name:"L3" shape:SHAPE_ROUND slide:SLIDE_NONE];
+    [self add:centered(CGPointMake(_stickHome[1].x - beside, _stickHome[1].y), su, su)
+         mask:RGPButtonR3 label:"R3" name:"R3" shape:SHAPE_ROUND slide:SLIDE_NONE];
 }
 
 // Landscape: the controls overlay the game. PlayStation puts the D-pad above
@@ -637,9 +698,7 @@ static CGRect handArea(CGRect safe, CGFloat u) {
     const CGFloat W = self.bounds.size.width, H = self.bounds.size.height;
     const CGFloat u = overlayUnit(CGRectGetWidth(safe), W, H);   /* face button size */
     const CGFloat L = CGRectGetMinX(safe) + 0.3 * u, R = CGRectGetMaxX(safe) - 0.3 * u;
-    const CGRect hands = handArea(safe, u);
-    const CGFloat T = CGRectGetMinY(hands) + 0.3 * u, B = CGRectGetMaxY(hands) - 0.3 * u;
-    const CGFloat top = CGRectGetMinY(safe) + 0.3 * u;
+    const CGFloat T = CGRectGetMinY(safe) + 0.3 * u, B = CGRectGetMaxY(safe) - 0.3 * u;
     const BOOL xbox = _touchLayout == RGPTouchLayoutXbox;
 
     /* face buttons: a diamond in the bottom right */
@@ -670,7 +729,7 @@ static CGRect handArea(CGRect safe, CGFloat u) {
 
     _unit = u;
     /* Select, the menu, Start */
-    [self addTopRow:CGPointMake(W / 2, top + 0.3 * u) size:CGSizeMake(1.05 * u, 0.6 * u) gap:0.2 * u];
+    [self addTopRow:CGPointMake(W / 2, T + 0.3 * u) size:CGSizeMake(1.05 * u, 0.6 * u) gap:0.2 * u];
 
     /* L3 / R3: small, beside the stick homes */
     if (!_sticks) return;
@@ -752,9 +811,11 @@ static BOOL menuButtonFor(RGPRacingControl control) {
 // buttons only ever go on the right. u is the layout unit (40 points on a phone).
 - (void)layoutRacing:(CGRect)safe unit:(CGFloat)u {
     _unit = u;
-    const CGFloat L = CGRectGetMinX(safe) + 0.3 * u, R = CGRectGetMaxX(safe) - 0.3 * u;
-    const CGRect hands = self.separatePanel ? safe : handArea(safe, u);
-    const CGFloat T = CGRectGetMinY(hands) + 0.3 * u, B = CGRectGetMaxY(hands) - 0.3 * u;
+    /* a large screen: one margin on every side, and two columns with straight edges */
+    const BOOL large = isLarge(safe, self.separatePanel);
+    const CGRect area = large ? largeArea(safe, u, kLargeRacingRows, kLargeMargin) : CGRectInset(safe, 0.3 * u, 0.3 * u);
+    const CGFloat L = CGRectGetMinX(area), R = CGRectGetMaxX(area), T = CGRectGetMinY(area), B = CGRectGetMaxY(area);
+    const CGFloat margin = (large ? kLargeMargin : 0.3) * u;
     const CGFloat M = CGRectGetMidX(safe);
 
     /* pedals, with nitro over the accelerator and the e-brake over the brake */
@@ -774,7 +835,7 @@ static BOOL menuButtonFor(RGPRacingControl control) {
        so gear down moves to the column if the player maps it to one */
     const uint16_t shapes = RGPButtonCross | RGPButtonCircle | RGPButtonSquare | RGPButtonTriangle;
     const BOOL gearDownLeft = !(RGPRacingButtonForTitle(_map, _titleID, RGPRacingControlGearDown) & shapes);
-    const CGFloat pw = 2.7 * u, ph = 1.0 * u;
+    const CGFloat pw = (large ? 3.46 : 2.7) * u, ph = 1.0 * u;
     if (gearDownLeft)
         [self addRacing:RGPRacingControlGearDown rect:CGRectMake(L, T, pw, ph) shape:SHAPE_KEY icon:ICON_MINUS
                    text:TEXT_RIGHT slide:SLIDE_NONE];
@@ -782,7 +843,7 @@ static BOOL menuButtonFor(RGPRacingControl control) {
                text:TEXT_RIGHT slide:SLIDE_NONE];
 
     /* Select, menu and Start: always there, top middle */
-    const CGFloat tb = 1.1 * u, ty = CGRectGetMinY(safe) + 0.6 * u;
+    const CGFloat tb = 1.1 * u, ty = CGRectGetMinY(safe) + margin + 0.3 * u;
     [self addBare:centered(CGPointMake(M - 1.25 * u, ty), tb, tb) mask:RGPButtonSelect name:"Select" icon:ICON_SELECT];
     _menuRect = centered(CGPointMake(M, ty), tb, tb);
     [self addBare:centered(CGPointMake(M + 1.25 * u, ty), tb, tb) mask:RGPButtonStart name:"Start" icon:ICON_START];
@@ -791,7 +852,8 @@ static BOOL menuButtonFor(RGPRacingControl control) {
        only when no other control already presses their button. The column
        wraps to the left before it reaches the top row. */
     const CGFloat sd = 1.0 * u, step = 1.4 * u;
-    CGPoint c = CGPointMake(CGRectGetMinX(brake) - 1.05 * u, B - 1.0 * u);
+    const CGFloat low = B - (large ? 0.5 : 1.0) * u;
+    CGPoint c = CGPointMake(CGRectGetMinX(brake) - 1.05 * u, low);
     const RGPRacingControl column[] = {
         RGPRacingControlCamera, RGPRacingControlLookBack, RGPRacingControlGearDown, RGPRacingControlExtra,
         RGPRacingControlAccept, RGPRacingControlBack,
@@ -800,16 +862,18 @@ static BOOL menuButtonFor(RGPRacingControl control) {
     for (size_t k = 0; k < sizeof column / sizeof column[0]; k++) {
         const RGPRacingControl control = column[k];
         if (control == RGPRacingControlAccept && !dpadAdded) {
-            /* menus: a small D-pad at the top left, under gear down */
-            const CGFloat du = 0.6 * u;
-            [self addDPad:CGPointMake(L + 1.5 * du, T + 1.4 * u + 1.5 * du) step:du size:du];
+            /* menus: a small D-pad at the top left, under gear down; on a large
+               screen centred over the steering */
+            const CGFloat du = (large ? 0.7 : 0.6) * u;
+            [self addDPad:large ? CGPointMake(L + 1.73 * u, T + 2.55 * u) : CGPointMake(L + 1.5 * du, T + 1.4 * u + 1.5 * du)
+                     step:du size:du];
             dpadAdded = YES;
         }
         if (control == RGPRacingControlGearDown && gearDownLeft) continue;
         const uint16_t mask = RGPRacingButtonForTitle(_map, _titleID, control);
         if (!mask) continue;
         if ((control == RGPRacingControlExtra || menuButtonFor(control)) && [self showsMask:mask]) continue;
-        if (c.y - sd / 2 < T + ph + 0.25 * u) c = CGPointMake(c.x - step, B - 1.0 * u);
+        if (c.y - sd / 2 < T + ph + 0.25 * u) c = CGPointMake(c.x - step, low);
         const BOOL menuButton = menuButtonFor(control);
         const int icon = control == RGPRacingControlCamera ? ICON_CAMERA
                        : control == RGPRacingControlLookBack ? ICON_LOOK
@@ -843,7 +907,7 @@ static BOOL menuButtonFor(RGPRacingControl control) {
                 _slot[s].icon = k ? ICON_RIGHT : ICON_LEFT;
                 _slot[s].steer = k ? 1 : -1;
                 /* a tall touch area: thumbs land high */
-                _slot[s].hit = CGRectMake(r.origin.x, CGRectGetMinY(r) - 0.95 * u, aw, CGRectGetMaxY(hands) - CGRectGetMinY(r) + 0.95 * u);
+                _slot[s].hit = CGRectMake(r.origin.x, CGRectGetMinY(r) - 0.95 * u, aw, B + margin - CGRectGetMinY(r) + 0.95 * u);
             }
             _stickRadius = 1.7 * u;
             _stickHome[0] = CGPointMake(L + 1.9 * u, B - 2.05 * u);
@@ -854,6 +918,7 @@ static BOOL menuButtonFor(RGPRacingControl control) {
             _stickHome[0] = CGPointMake(L + 1.9 * u, B - 2.05 * u);
             break;
     }
+    if (large && _steerStyle != RGPSteeringStyleSlider) _stickHome[0] = CGPointMake(L + 1.73 * u, B - 1.73 * u);
     _stickHome[1] = _stickHome[0];
 }
 
