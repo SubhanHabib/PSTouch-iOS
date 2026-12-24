@@ -86,7 +86,7 @@ struct PS3Menu: View {
         case "Home":
             let info = Bundle.main.infoDictionary ?? [:]
             let version = info["CFBundleShortVersionString"] as? String ?? "", build = info["CFBundleVersion"] as? String ?? ""
-            return [Row(id: "version", title: "NFS PS3 Recomps", detail: version.isEmpty ? "" : "\(version) (\(build))", icon: .user)]
+            return [Row(id: "version", title: "NFS PS3", detail: version.isEmpty ? "" : "\(version) (\(build))", icon: .user)]
         default:
             return [Row(id: "empty", title: "No \(entry.name.lowercased()) in this library", detail: "", icon: entry.icon)]
         }
