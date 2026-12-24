@@ -797,13 +797,15 @@ static BOOL menuButtonFor(RGPRacingControl control) {
 // Racing (layout A). Steering bottom left; a long accelerator and a short brake
 // bottom right with nitro and e-brake over them; small round buttons in a
 // column beside the brake; gear paddles in the top corners; Select, the menu
-// and Start in the top middle; a small D-pad for menus at the top left. Shape
+// and Start in the top middle; a D-pad for menus over the steering. Shape
 // buttons only ever go on the right. u is the layout unit (40 points on a phone).
 - (void)layoutRacing:(CGRect)safe unit:(CGFloat)u {
     _unit = u;
     /* a large screen: one margin on every side, and two columns with straight edges */
     const BOOL large = isLarge(safe, self.separatePanel);
-    const CGRect area = large ? largeArea(safe, u, kLargeRacingRows, kLargeMargin) : CGRectInset(safe, 0.3 * u, 0.3 * u);
+    /* spare height goes to the D-pad, between gear down and the steering */
+    const CGFloat rows = fmax(kLargeRacingRows, fmin(kLargeRacingRows + 1, CGRectGetHeight(safe) / u));
+    const CGRect area = large ? largeArea(safe, u, rows, kLargeMargin) : CGRectInset(safe, 0.3 * u, 0.3 * u);
     const CGFloat L = CGRectGetMinX(area), R = CGRectGetMaxX(area), T = CGRectGetMinY(area), B = CGRectGetMaxY(area);
     const CGFloat margin = (large ? kLargeMargin : 0.3) * u;
     const CGFloat M = CGRectGetMidX(safe);
@@ -849,10 +851,11 @@ static BOOL menuButtonFor(RGPRacingControl control) {
     for (size_t k = 0; k < sizeof column / sizeof column[0]; k++) {
         const RGPRacingControl control = column[k];
         if (control == RGPRacingControlAccept && !dpadAdded) {
-            /* menus: a small D-pad at the top left, under gear down; on a large
-               screen centred over the steering */
-            const CGFloat du = (large ? 0.7 : 0.6) * u;
-            [self addDPad:large ? CGPointMake(L + 1.73 * u, T + 2.55 * u) : CGPointMake(L + 1.5 * du, T + 1.4 * u + 1.5 * du)
+            /* menus: a D-pad centred over the steering, as large as the room
+               between gear down and the steering allows */
+            const CGFloat top = T + ph + 0.25 * u, bottom = B - (large ? 3.46 : 3.85) * u - 0.25 * u;
+            const CGFloat du = fmax(0.6 * u, fmin((large ? 1.15 : 1.2) * u, (bottom - top) / 3));
+            [self addDPad:CGPointMake(L + (large ? 1.73 : 1.9) * u, fmax(top + 1.5 * du, (top + bottom) / 2))
                      step:du size:du];
             dpadAdded = YES;
         }
