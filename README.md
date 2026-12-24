@@ -14,7 +14,26 @@ The package owns the D-pad arrows, button and stick placement, simultaneous touc
   <img src="Pictures/racing-fold-inside-upright.jpg" alt="Racing controls on an open foldable iPhone held upright" width="30%">
 </p>
 
-The racing controls on iPhone, iPad and an open foldable iPhone. See [`Pictures`](Pictures/README.md) for every layout, the menus and every screen.
+The racing controls on iPhone, iPad and an open foldable iPhone.
+
+<p align="center">
+  <img src="Pictures/ps1-menu-iphone-sideways.jpg" alt="PS1 menu on an iPhone held sideways" width="68%">
+  <img src="Pictures/ps1-menu-fold-inside-upright.jpg" alt="PS1 menu on an open foldable iPhone held upright" width="26%">
+</p>
+
+<p align="center">
+  <img src="Pictures/ps2-games-iphone-sideways.jpg" alt="PS2 menu on an iPhone held sideways" width="68%">
+  <img src="Pictures/ps2-menu-fold-inside-upright.jpg" alt="PS2 menu on an open foldable iPhone held upright" width="26%">
+</p>
+
+<p align="center">
+  <img src="Pictures/ps3-menu-iphone-sideways.jpg" alt="PS3 menu on an iPhone held sideways" width="68%">
+  <img src="Pictures/ps3-menu-fold-inside-upright.jpg" alt="PS3 menu on an open foldable iPhone held upright" width="26%">
+</p>
+
+The PS1, PS2 and PS3 menus on iPhone and an open foldable iPhone. The game names are made up.
+
+See [`Pictures`](Pictures/README.md) for every controller layout and menu on every screen.
 
 | Product | What it gives you |
 | --- | --- |
