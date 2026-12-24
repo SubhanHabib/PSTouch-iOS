@@ -30,7 +30,7 @@ static CGRect centered(CGPoint center, CGFloat w, CGFloat h) {
 }
 
 // One touch target. Layouts fill a list of these on every layout pass.
-enum { SHAPE_ROUND, SHAPE_PILL, SHAPE_PEDAL, SHAPE_KEY };   // key: a rounded rectangle
+enum { SHAPE_ROUND, SHAPE_PEDAL, SHAPE_KEY };   // key: a rounded rectangle
 enum { SLIDE_NONE, SLIDE_PAD, SLIDE_PEDALS, SLIDE_STEER };   // a held touch may slide to another slot in its group
 enum { TEXT_MAIN, TEXT_UNDER, TEXT_TOP, TEXT_RIGHT };   // racing: where the label goes
 enum {
@@ -309,6 +309,9 @@ static CFTypeRef labelFont(void) {
     return self;
 }
 
+// Large screens: the height of each layout in buttons, with its margins.
+static const CGFloat kLargeRows = 9.4, kLargeRacingRows = 8.5, kLargeMargin = 0.5;
+
 #pragma mark - Slots
 
 - (int)add:(CGRect)rect mask:(uint16_t)mask label:(const char *)label name:(const char *)name
@@ -332,6 +335,19 @@ static CFTypeRef labelFont(void) {
                      mask:kArrowMasks[i] label:NULL name:kArrowNames[i] shape:SHAPE_ROUND slide:SLIDE_PAD];
         if (s >= 0) _slot[s].arrow = (uint8_t)(i + 1);
     }
+}
+
+// L1 over L2 in the top left corner and R1 over R2 in the top right, drawn as
+// the gear paddles are in Racing. Returns the bottom edge.
+- (CGFloat)addShouldersLeft:(CGFloat)left right:(CGFloat)right top:(CGFloat)top size:(CGSize)size gap:(CGFloat)gap {
+    static const struct { uint16_t mask; const char *label; BOOL right; int row; } keys[] = {
+        {RGPButtonL1, "L1", NO, 0}, {RGPButtonL2, "L2", NO, 1}, {RGPButtonR1, "R1", YES, 0}, {RGPButtonR2, "R2", YES, 1},
+    };
+    for (size_t k = 0; k < sizeof keys / sizeof keys[0]; k++)
+        [self add:CGRectMake(keys[k].right ? right - size.width : left, top + keys[k].row * (size.height + gap),
+                             size.width, size.height)
+             mask:keys[k].mask label:keys[k].label name:keys[k].label shape:SHAPE_KEY slide:SLIDE_NONE];
+    return top + 2 * size.height + gap;
 }
 
 static const char *const kRacingNames[RGPRacingControlCount] = {
@@ -410,8 +426,9 @@ static int extraIcon(const char *label) {
         const CGFloat rows = isLarge(safe, self.separatePanel) ? kLargeRacingRows : 8.1;
         [self layoutRacing:safe unit:fmin(base * RGPRacingSizeForTitle(_titleID), fmin(sw / 11, sh / rows))];
     } else if (isLarge(safe, self.separatePanel)) {
-        [self layoutColumns:safe compact:NO];
-    } else if (self.separatePanel && CGRectGetHeight(safe) / 6.6 < fmin(60, CGRectGetWidth(safe) / 8.9)) {
+        /* an upright iPhone Duo's half-height panel: closer rows, not smaller buttons */
+        [self layoutColumns:safe compact:self.separatePanel && CGRectGetHeight(safe) / kLargeRows < 58];
+    } else if (self.separatePanel && CGRectGetHeight(safe) / 8.6 < fmin(60, CGRectGetWidth(safe) / 8.9)) {
         [self layoutColumns:safe compact:YES];   /* a short panel, as on the foldable's outer screen */
     } else if (self.separatePanel) {
         [self layoutSeparatePanel:safe];
@@ -477,17 +494,19 @@ static void drawTopIcon(CAShapeLayer *layer, int icon, CGRect r, CGFloat u) {
     layer.lineCap = kCALineCapRound;
 }
 
-// The classic look: outlined buttons with their PlayStation label.
+// The classic look: outlined round buttons with their PlayStation label.
 - (void)drawSlot:(int)i {
     const Slot *slot = &_slot[i];
     const CGRect r = slot->rect;
-    _shape[i].strokeColor = slot->bare ? NULL : [PadColor colorWithWhite:1 alpha:0.45].CGColor;
-    _shape[i].lineWidth = slot->bare ? 0 : 1.5;
+    const BOOL key = slot->shape == SHAPE_KEY, outlined = !slot->bare && !key;   /* the shoulders look as in Racing */
+    _shape[i].strokeColor = outlined ? [PadColor colorWithWhite:1 alpha:0.45].CGColor : NULL;
+    _shape[i].lineWidth = outlined ? 1.5 : 0;
     _decor[i].fillColor = [PadColor colorWithWhite:1 alpha:0.75].CGColor;
     _decor[i].strokeColor = NULL;
     _text[i].font = labelFont();
     _text[i].foregroundColor = [PadColor colorWithWhite:1 alpha:0.75].CGColor;
-    assignPath(_shape[i], slot->shape == SHAPE_ROUND ? oval(r) : pill(r));
+    const CGFloat corner = 0.3 * r.size.height;
+    assignPath(_shape[i], key ? CGPathCreateWithRoundedRect(r, corner, corner, NULL) : oval(r));
     if (slot->arrow) {
         assignPath(_decor[i], arrowPath(r, slot->arrow));
         return;
@@ -498,11 +517,12 @@ static void drawTopIcon(CAShapeLayer *layer, int icon, CGRect r, CGFloat u) {
     }
     if (!slot->label) return;
     NSString *label = [NSString stringWithUTF8String:slot->label];
-    CGFloat fs = r.size.height * 0.5;
+    CGFloat fs = key ? 0.42 * _unit : r.size.height * 0.5;
     // A circle is narrower than its box away from the middle, so round
     // buttons get less of their width.
-    const CGFloat fit = slot->shape == SHAPE_ROUND ? 0.76 : 0.86;
+    const CGFloat fit = key ? 0.86 : 0.76;
     fs = fmin(fs, r.size.width * fit / (0.62 * MAX(1, (CGFloat)label.length)));
+    if (key) _text[i].font = (__bridge CFTypeRef)[PadFont boldSystemFontOfSize:fs];
     _text[i].string = label;
     _text[i].fontSize = fs;
     _text[i].frame = CGRectMake(r.origin.x, r.origin.y + (r.size.height - fs * 1.2) / 2, r.size.width, fs * 1.25);
@@ -623,9 +643,6 @@ static BOOL isLarge(CGRect safe, BOOL panel) {
     return (panel ? w : fmin(w, CGRectGetHeight(safe))) >= 600;
 }
 
-// Large screens: the height of each layout in buttons, with its margins.
-static const CGFloat kLargeRows = 8.2, kLargeRacingRows = 8.5, kLargeMargin = 0.5;
-
 // Where two hands holding a large screen can reach: a band at the sides with the
 // same margin to the left, right and bottom edges, raised a little on taller screens.
 static CGRect largeArea(CGRect safe, CGFloat u, CGFloat rows, CGFloat margin) {
@@ -636,25 +653,26 @@ static CGRect largeArea(CGRect safe, CGFloat u, CGFloat rows, CGFloat margin) {
 }
 
 // iPad and the open iPhone Duo, over the game or in a panel under it. Each hand
-// gets one column, and the two mirror each other: the shoulder pair is exactly as
+// gets one column, and the two mirror each other: the shoulders are exactly as
 // wide as the diamond below it, and the stick is centred under that. Xbox-style
 // swaps the left column and brings the lower row in, as on that controller.
 // Compact is the same with less space between the rows, for a short panel.
 - (void)layoutColumns:(CGRect)safe compact:(BOOL)compact {
     const CGFloat W = self.bounds.size.width, H = self.bounds.size.height;
-    const CGFloat rows = compact ? 7.2 : kLargeRows, margin = compact ? 0.3 : kLargeMargin;
+    const CGFloat rows = compact ? 7.9 : kLargeRows, margin = compact ? 0.3 : kLargeMargin;
     const CGFloat u = self.separatePanel ? fmin(58, fmin(CGRectGetWidth(safe) / 11, CGRectGetHeight(safe) / rows))
                                          : overlayUnit(CGRectGetWidth(safe), W, H);
     const CGRect area = largeArea(safe, u, rows, margin);
     const CGFloat L = CGRectGetMinX(area), R = CGRectGetMaxX(area), T = CGRectGetMinY(area), B = CGRectGetMaxY(area);
-    const CGFloat step = 1.05 * u, half = step + u / 2;   /* half a diamond, so half a column */
-    const CGFloat sh = 0.8 * u, gap = 0.16 * u, sw = half - gap / 2;
+    const CGFloat step = (compact ? 1 : 1.05) * u, half = step + u / 2;   /* half a diamond, so half a column */
+    const CGFloat sh = (compact ? 0.85 : 1) * u, gap = (compact ? 0.12 : 0.16) * u;
     const BOOL xbox = _touchLayout == RGPTouchLayoutXbox;
     _unit = u;
-    _stickRadius = (compact ? 1.1 : 1.25) * u;
+    _stickRadius = (compact ? 1 : 1.25) * u;
 
+    const CGFloat under = [self addShouldersLeft:L right:R top:T size:CGSizeMake(2 * half, sh) gap:gap];
     const CGFloat in = xbox ? 0.7 * u : 0;
-    const CGPoint upL = CGPointMake(L + half, T + sh + (compact ? 0.3 : 0.45) * u + half), upR = CGPointMake(R - half, upL.y);
+    const CGPoint upL = CGPointMake(L + half, under + (compact ? 0.22 : 0.35) * u + half), upR = CGPointMake(R - half, upL.y);
     const CGPoint lowL = CGPointMake(upL.x + in, B - _stickRadius), lowR = CGPointMake(upR.x - in, lowL.y);
     [self addFace:upR step:step size:u];
     if (xbox) {
@@ -666,12 +684,7 @@ static CGRect largeArea(CGRect safe, CGFloat u, CGFloat rows, CGFloat margin) {
     _stickHome[0] = xbox ? upL : lowL;
     _stickHome[1] = lowR;
 
-    [self add:CGRectMake(L, T, sw, sh) mask:RGPButtonL1 label:"L1" name:"L1" shape:SHAPE_PILL slide:SLIDE_NONE];
-    [self add:CGRectMake(L + sw + gap, T, sw, sh) mask:RGPButtonL2 label:"L2" name:"L2" shape:SHAPE_PILL slide:SLIDE_NONE];
-    [self add:CGRectMake(R - sw, T, sw, sh) mask:RGPButtonR1 label:"R1" name:"R1" shape:SHAPE_PILL slide:SLIDE_NONE];
-    [self add:CGRectMake(R - 2 * sw - gap, T, sw, sh) mask:RGPButtonR2 label:"R2" name:"R2" shape:SHAPE_PILL slide:SLIDE_NONE];
-
-    /* over the game: at the top edge. In a panel: level with the shoulders. */
+    /* over the game: at the top edge. In a panel: level with L1 and R1. */
     const CGFloat ty = self.separatePanel ? T + sh / 2 : CGRectGetMinY(safe) + (margin + 0.32) * u;
     [self addTopRow:CGPointMake(W / 2, ty) unit:u];
 
@@ -697,12 +710,14 @@ static CGRect largeArea(CGRect safe, CGFloat u, CGFloat rows, CGFloat margin) {
     const CGPoint fc = CGPointMake(R - 1.9 * u, B - 1.9 * u);
     [self addFace:fc step:1.15 * u size:u];
 
-    const CGFloat du = 0.8 * u;
+    const CGFloat du = 0.9 * u;   /* the D-pad is as wide as L1 */
     _stickRadius = 1.25 * u;
-    const CGPoint upper = CGPointMake(L + 1.6 * u, T + 1.4 * u + 1.5 * du);   /* under the shoulders */
+    const CGSize key = CGSizeMake(2.7 * u, u);
+    const CGFloat under = [self addShouldersLeft:L right:R top:T size:key gap:0.16 * u];
+    const CGPoint upper = CGPointMake(L + key.width / 2, under + 0.3 * u + 1.5 * du);
     CGPoint dc;
     if (xbox) {
-        _stickHome[0] = CGPointMake(L + 1.65 * u, upper.y);
+        _stickHome[0] = upper;
         dc = CGPointMake(L + 3.4 * u, B - 1.5 * du);
         _stickHome[1] = CGPointMake(fc.x - 3.0 * u, B - _stickRadius);
     } else {
@@ -711,13 +726,6 @@ static CGRect largeArea(CGRect safe, CGFloat u, CGFloat rows, CGFloat margin) {
         _stickHome[1] = CGPointMake(fc.x - 3.6 * u, B - _stickRadius - 0.2 * u);
     }
     [self addDPad:dc step:du size:du];
-
-    /* shoulders */
-    const CGFloat sw = 1.7 * u, sh = 0.75 * u;
-    [self add:CGRectMake(L, T, sw, sh) mask:RGPButtonL1 label:"L1" name:"L1" shape:SHAPE_PILL slide:SLIDE_NONE];
-    [self add:CGRectMake(L + sw + 0.3 * u, T, sw, sh) mask:RGPButtonL2 label:"L2" name:"L2" shape:SHAPE_PILL slide:SLIDE_NONE];
-    [self add:CGRectMake(R - sw, T, sw, sh) mask:RGPButtonR1 label:"R1" name:"R1" shape:SHAPE_PILL slide:SLIDE_NONE];
-    [self add:CGRectMake(R - 2 * sw - 0.3 * u, T, sw, sh) mask:RGPButtonR2 label:"R2" name:"R2" shape:SHAPE_PILL slide:SLIDE_NONE];
 
     _unit = u;
     /* Select, the menu, Start */
@@ -739,15 +747,16 @@ static CGRect largeArea(CGRect safe, CGFloat u, CGFloat rows, CGFloat margin) {
     CGFloat w = CGRectGetWidth(safe), h = CGRectGetHeight(safe);
     CGFloat u = MIN(60, MIN(w/8.9, h/6.1));
     CGFloat left = CGRectGetMinX(safe), top = CGRectGetMinY(safe), middle = CGRectGetMidX(safe);
-    CGFloat inset = MIN(18, u*0.25), sw = u*1.36, sh = u*0.78;
+    CGFloat inset = MIN(18, u*0.25), sw = u*2.5, sh = u;
     CGFloat right = CGRectGetMaxX(safe), bottom = CGRectGetMaxY(safe);
     const BOOL xbox = _touchLayout == RGPTouchLayoutXbox;
-    CGFloat y = top+h*0.45;
     /* at most three buttons in from the side: a wide iPad panel must not push them out of reach */
     CGFloat reach = MIN(w*0.235, 3*u);
     CGFloat xLeft = left+reach, xRight = right-reach, step = u*0.99;
     _stickRadius = u*0.92;
     CGFloat sy = bottom-_stickRadius-inset;
+    const CGFloat under = [self addShouldersLeft:left+inset right:right-inset top:top+inset size:CGSizeMake(sw, sh) gap:u*0.16];
+    const CGFloat y = (under+sy-_stickRadius)/2;   /* the diamonds: halfway between the shoulders and the sticks */
 
     [self addFace:CGPointMake(xRight, y) step:step size:u];
     CGPoint dc;
@@ -764,15 +773,9 @@ static CGRect largeArea(CGRect safe, CGFloat u, CGFloat rows, CGFloat margin) {
     }
     [self addDPad:dc step:step size:u];
 
-    CGRect l1 = CGRectMake(left+inset, top+inset, sw, sh), r1 = CGRectMake(right-inset-sw, top+inset, sw, sh);
-    [self add:l1 mask:RGPButtonL1 label:"L1" name:"L1" shape:SHAPE_PILL slide:SLIDE_NONE];
-    [self add:CGRectOffset(l1, sw+0.16*u, 0) mask:RGPButtonL2 label:"L2" name:"L2" shape:SHAPE_PILL slide:SLIDE_NONE];
-    [self add:r1 mask:RGPButtonR1 label:"R1" name:"R1" shape:SHAPE_PILL slide:SLIDE_NONE];
-    [self add:CGRectOffset(r1, -sw-0.16*u, 0) mask:RGPButtonR2 label:"R2" name:"R2" shape:SHAPE_PILL slide:SLIDE_NONE];
     _unit = u;
-    /* Select, the menu, Start: between the shoulders where they fit, else under them */
-    const BOOL fits = w - 2*(inset+2*sw+0.16*u) >= 3.7*u;
-    [self addTopRow:CGPointMake(middle, top+inset+(fits ? sh/2 : sh+0.6*u)) unit:u];
+    /* Select, the menu, Start: between L1 and R1, the size they have in Racing */
+    [self addTopRow:CGPointMake(middle, top+inset+sh/2) unit:w/11];
 
     if (!_sticks) return;
     CGPoint l3 = xbox ? CGPointMake(_stickHome[0].x+1.52*u, _stickHome[0].y) : CGPointMake(xLeft+1.52*u, sy);
@@ -1245,7 +1248,8 @@ static const CGFloat kPedalLight = 0.1, kPedalFull = 0.85;
         const BOOL down = (_shown & (1u << i)) != 0;
         const BOOL pedal = _slot[i].shape == SHAPE_PEDAL;
         const CGFloat alpha = _slot[i].bare ? (down ? 0.2 : 0)
-                            : !_steering ? (down ? 0.55 : 0.18) : down && !pedal ? 0.4 : 0.14;
+                            : !_steering && _slot[i].shape != SHAPE_KEY ? (down ? 0.55 : 0.18)
+                            : down && !pedal ? 0.4 : 0.14;
         _shape[i].fillColor = [PadColor colorWithWhite:1 alpha:alpha].CGColor;
         if (pedal) [self drawPedalFill:i amount:!down ? 0 : self.onPressure ? _amount[i] : 1];
     }

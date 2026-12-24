@@ -39,13 +39,13 @@ private func circle(_ rect: CGRect, clears other: CGRect) -> Bool {
 }
 
 final class TouchLayoutGeometryTests: XCTestCase {
-    /// The PlayStation layout keeps the positions it had before layouts existed.
-    func testPlayStationIsUnchanged() {
+    /// Where the PlayStation layout puts its controls on a phone.
+    func testPlayStationPositions() {
         let pad = makePad(.playStation, phone)
         XCTAssertEqual(mid(pad.frame(ofControl: "Cross")), CGPoint(x: 786, y: 360))
-        XCTAssertEqual(mid(pad.frame(ofControl: "L1")), CGPoint(x: 46, y: 27))
-        XCTAssertEqual(mid(pad.frame(ofControl: "Up")), CGPoint(x: 76, y: 84))
-        XCTAssertEqual(mid(pad.frame(ofControl: "Left")), CGPoint(x: 44, y: 116))
+        XCTAssertEqual(mid(pad.frame(ofControl: "L1")), CGPoint(x: 66, y: 32))
+        XCTAssertEqual(pad.frame(ofControl: "Left").minX, pad.frame(ofControl: "L1").minX, accuracy: 0.5)
+        XCTAssertEqual(pad.frame(ofControl: "Right").maxX, pad.frame(ofControl: "L1").maxX, accuracy: 0.5)
         XCTAssertEqual(mid(pad.frame(ofControl: "L3")), CGPoint(x: 188, y: 378))
         XCTAssertEqual(mid(pad.frame(ofControl: "R3")), CGPoint(x: 572, y: 378))
         XCTAssertEqual(mid(pad.frame(ofControl: "Menu")), CGPoint(x: 437, y: 24))
@@ -76,6 +76,24 @@ final class TouchLayoutGeometryTests: XCTestCase {
             XCTAssertLessThan(right.midX, xbox.frame(ofControl: "Cross").midX, "right stick left of the face buttons at \(size)")
             XCTAssertGreaterThan(right.midX, face.minX - right.width, "right stick next to the face buttons at \(size)")
             XCTAssertGreaterThan(right.midY, face.midY, "right stick below the face buttons at \(size)")
+        }
+    }
+
+    /// L1 over L2 and R1 over R2: equal keys in the top corners, the D-pad or stick below them.
+    func testShouldersAreStacked() {
+        for (size, separate) in [(phone, false), (portrait, true), (fold, true), (tablet, true), (tablet, false),
+                                 (CGSize(width: 466, height: 309), true), (CGSize(width: 951, height: 669), false)] {
+            for layout in [RGPTouchLayout.playStation, .xbox] {
+                let pad = makePad(layout, size, separate: separate)
+                for (upper, lower, under) in [("L1", "L2", layout == .xbox ? "LeftStick" : "Up"), ("R1", "R2", "Triangle")] {
+                    let a = pad.frame(ofControl: upper), b = pad.frame(ofControl: lower)
+                    XCTAssertEqual(a.minX, b.minX, accuracy: 0.5, "\(upper) at \(size)")
+                    XCTAssertEqual(a.size, b.size, "\(upper) at \(size)")
+                    XCTAssertGreaterThan(b.minY, a.maxY, "\(lower) under \(upper) at \(size)")
+                    XCTAssertGreaterThan(a.width, 2 * a.height, "a wide key at \(size)")
+                    XCTAssertGreaterThan(pad.frame(ofControl: under).minY, b.maxY, "\(under) at \(size)")
+                }
+            }
         }
     }
 
