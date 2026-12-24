@@ -498,10 +498,10 @@ static void drawTopIcon(CAShapeLayer *layer, int icon, CGRect r, CGFloat u) {
     }
     if (!slot->label) return;
     NSString *label = [NSString stringWithUTF8String:slot->label];
-    CGFloat fs = slot->shape == SHAPE_ROUND ? r.size.height * 0.45 : r.size.height * 0.42;
+    CGFloat fs = r.size.height * 0.5;
     // A circle is narrower than its box away from the middle, so round
     // buttons get less of their width.
-    const CGFloat fit = slot->shape == SHAPE_ROUND ? 0.68 : 0.86;
+    const CGFloat fit = slot->shape == SHAPE_ROUND ? 0.76 : 0.86;
     fs = fmin(fs, r.size.width * fit / (0.62 * MAX(1, (CGFloat)label.length)));
     _text[i].string = label;
     _text[i].fontSize = fs;
@@ -540,17 +540,18 @@ static void drawTopIcon(CAShapeLayer *layer, int icon, CGRect r, CGFloat u) {
     NSString *label = slot->label ? [NSString stringWithUTF8String:slot->label] : nil;
     const Icon *ic = &kIcons[slot->icon];
     const CGFloat iw = ic->size * u, ih = slot->icon ? iw * ic->h / ic->w : 0;
-    CGFloat fs = 0.24 * u;
+    CGFloat fs = 0.33 * u;
     CGFloat alpha = 0.75;
     CGRect iconRect = centered(CGPointMake(CGRectGetMidX(r), CGRectGetMidY(r)), iw, ih);
     CGRect textRect = CGRectNull;
     switch (label ? slot->text : -1) {
         case TEXT_TOP:   /* pedals: the tag near the top */
-            fs = 0.275 * u;
+            fs = 0.36 * u;
             alpha = 0.8;
             textRect = CGRectMake(r.origin.x, r.origin.y + 0.225 * u - 0.1 * fs, r.size.width, fs * 1.25);
             break;
         case TEXT_UNDER: {   /* the icon with the tag under it */
+            fs = fmin(fs, 0.28 * r.size.height);   /* the small buttons have less room */
             const CGFloat gap = 0.025 * u, top = CGRectGetMidY(r) - (ih + gap + fs) / 2;
             iconRect.origin.y = top;
             textRect = CGRectMake(r.origin.x, top + ih + gap - 0.1 * fs, r.size.width, fs * 1.25);
