@@ -407,9 +407,9 @@ struct PS2Menu: View {
                             }.transition(.opacity)
                         }
                     }
-                }.padding(.horizontal, 12).padding(.bottom, 24)
+                }.padding(.horizontal, 24).padding(.bottom, 24)
             }
-            .padding(.horizontal, -12)
+            .padding(.horizontal, -24)
             .mask {
                 VStack(spacing: 0) { Color.black; LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: 24) }
                     .padding(.horizontal, -60)
@@ -438,17 +438,18 @@ struct PS2Menu: View {
             .accessibilityLabel(item.title).accessibilityValue(value).accessibilityAddTraits(chosen ? .isSelected : [])
             // Room for the arrows on every row, so a value does not jump as the cursor arrives.
             HStack(spacing: 0) {
-                arrow("arrowtriangle.left.fill", "Previous value", s) { tap { step(item, -1) } }
-                arrow("arrowtriangle.right.fill", "Next value", s) { tap { step(item, 1) } }
+                arrow("arrowtriangle.left.fill", "Previous value", .leading, s) { tap { step(item, -1) } }
+                arrow("arrowtriangle.right.fill", "Next value", .trailing, s) { tap { step(item, 1) } }
             }.opacity(arrows ? 1 : 0).allowsHitTesting(arrows).accessibilityHidden(!arrows)
                 .frame(width: hasLists ? 64 : 0).clipped(antialiased: false).padding(.trailing, hasLists ? -12 : 0)
         }
     }
     private var hasLists: Bool { shown?.rows.contains(where: lists) == true }
-    private func arrow(_ sign: String, _ label: String, _ s: PS2Sizes, _ run: @escaping () -> Void) -> some View {
+    /// The touch area reaches 20 points past the drawn arrow on its outer side.
+    private func arrow(_ sign: String, _ label: String, _ outer: Edge.Set, _ s: PS2Sizes, _ run: @escaping () -> Void) -> some View {
         Button(action: run) {
             Image(systemName: sign).font(.system(size: s.text * 0.72)).foregroundStyle(PS2.focus)
-                .frame(width: 32, height: 46).contentShape(Rectangle())
+                .frame(width: 32, height: 52).padding(outer, 20).contentShape(Rectangle())
         }.accessibilityLabel(label)
     }
 

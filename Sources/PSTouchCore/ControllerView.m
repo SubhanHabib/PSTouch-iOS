@@ -155,7 +155,7 @@ static CGPathRef iconPath(int icon, CGRect rect) {
     return path;
 }
 enum { MAX_SLOTS = 24 };
-enum { ROLE_LSTICK = -2, ROLE_RSTICK = -1 };   /* >= 0: a slot index */
+enum { ROLE_NONE = -4, ROLE_MENU = -3, ROLE_LSTICK = -2, ROLE_RSTICK = -1 };   /* >= 0: a slot index */
 static const CGPoint kDirections[] = {{0, -1}, {1, 0}, {0, 1}, {-1, 0}};
 static const char *const kArrowNames[] = {"Up", "Right", "Down", "Left"};
 static const uint16_t kArrowMasks[] = {RGPButtonUp, RGPButtonRight, RGPButtonDown, RGPButtonLeft};
@@ -620,11 +620,12 @@ static CGFloat overlayUnit(CGFloat safeWidth, CGFloat W, CGFloat H) {
 }
 
 // Where two hands holding the device can reach. A phone's whole height; on a
-// tablet a band at the sides, a little above the bottom edge, so that the
+// tablet or an opened foldable a band at the sides, a little above the bottom edge, so that the
 // shoulder buttons sit by the thumbs and not in the far top corners.
 static CGRect handArea(CGRect safe, CGFloat u) {
     const CGFloat h = CGRectGetHeight(safe), need = 9.75 * u;
-    if (fmin(CGRectGetWidth(safe), h) < 700 || h <= need) return safe;
+    /* 600: iPads and the open iPhone Duo (669 points across), never an outer or a plain phone screen */
+    if (fmin(CGRectGetWidth(safe), h) < 600 || h <= need) return safe;
     const CGFloat lift = fmin(0.06 * h, h - need);
     return CGRectMake(CGRectGetMinX(safe), CGRectGetMaxY(safe) - lift - need, CGRectGetWidth(safe), need);
 }
@@ -990,28 +991,55 @@ static BOOL menuButtonFor(RGPRacingControl control) {
     return NO;
 }
 
+// Where a control can be pressed: larger than its drawing, and the smaller the
+// button the more is added, so a small one still gets about 60 points.
+static CGRect touchArea(CGRect r) {
+    const CGFloat side = fmin(r.size.width, r.size.height);
+    const CGFloat m = fmin(20, fmax(10, fmax(0.3 * side, (60 - side) / 2)));
+    return CGRectInset(r, -fmax(m, 0.18 * r.size.width), -fmax(m, 0.18 * r.size.height));
+}
+
+// How far p is from a drawn control; 0 on it.
+static CGFloat distanceTo(CGRect r, CGPoint p) {
+    return hypot(fmax(0, fmax(CGRectGetMinX(r) - p.x, p.x - CGRectGetMaxX(r))),
+                 fmax(0, fmax(CGRectGetMinY(r) - p.y, p.y - CGRectGetMaxY(r))));
+}
+
+// On a drawn stick, beside a button and not on it: that touch is for the stick.
+- (BOOL)onStick:(CGPoint)p {
+    if (_steering) return NO;
+    for (int s = 0; s < 2; s++)
+        if (_stickOn[s] && hypot(p.x - _stickHome[s].x, p.y - _stickHome[s].y) <= _stickRadius) return YES;
+    return NO;
+}
+
+// The control a touch presses: a slot, ROLE_MENU or ROLE_NONE. Touch areas
+// overlap, so the nearest drawn control wins, then the nearest centre.
 - (int)buttonAt:(CGPoint)p
 {
-    int best = -1; CGFloat bestd = 1e9;
-    for (int i = 0; i < _count; i++) {
-        const CGRect r = !CGRectIsNull(_slot[i].hit) ? _slot[i].hit
-                       : CGRectInset(_slot[i].rect, -0.18 * _slot[i].rect.size.width, -0.18 * _slot[i].rect.size.height);
-        if (!CGRectContainsPoint(r, p)) continue;
-        const CGFloat dx = p.x - CGRectGetMidX(r), dy = p.y - CGRectGetMidY(r), d = dx * dx + dy * dy;
-        if (d < bestd) { bestd = d; best = i; }
+    int best = ROLE_NONE; CGFloat bestd = 1e9, bestc = 1e9;
+    const BOOL stick = [self onStick:p];
+    for (int i = _menuOnly ? _count : 0; i <= _count; i++) {
+        const BOOL menu = i == _count;
+        const CGRect r = menu ? _menuRect : _slot[i].rect;
+        const CGRect area = !menu && !CGRectIsNull(_slot[i].hit) ? _slot[i].hit : touchArea(r);
+        if (!CGRectContainsPoint(area, p)) continue;
+        const CGFloat d = distanceTo(r, p), c = hypot(p.x - CGRectGetMidX(r), p.y - CGRectGetMidY(r));
+        if (stick && d > 0) continue;
+        if (d < bestd || (d == bestd && c < bestc)) { bestd = d; bestc = c; best = menu ? ROLE_MENU : i; }
     }
     return best;
 }
 
 - (void)beginContact:(id)contact at:(CGPoint)p {
-    if (CGRectContainsPoint(CGRectInset(_menuRect, -0.15 * _menuRect.size.width, -0.3 * _menuRect.size.height), p)) {
+    int role = [self buttonAt:p];
+    if (role == ROLE_MENU) {
         [self resetTouches];
         if (self.onMenu) self.onMenu();
         return;
     }
     if (self.menuOnly) return;
-    int role = [self buttonAt:p];
-    if (role < 0) {
+    if (role == ROLE_NONE) {
         int stick = p.x < CGRectGetMidX(self.bounds) ? 0 : 1;
         if (!_stickOn[stick] || (_steering && stick) || [self stickHeld:stick]) return;
         role = stick ? ROLE_RSTICK : ROLE_LSTICK;

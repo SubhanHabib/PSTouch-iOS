@@ -124,6 +124,33 @@ final class TouchLayoutGeometryTests: XCTestCase {
         XCTAssertGreaterThan(panel.frame(ofControl: "Square").minX, 1032 - 290, "face buttons by the right hand")
     }
 
+    /// iPhone Duo. Upright inside: the game on the top half, controls on the bottom
+    /// half. Sideways inside: the iPad's controls over the game. Outside: as an iPhone.
+    func testFoldableScreens() {
+        let upright = RGPLayoutForBounds(CGRect(x: 0, y: 0, width: 669, height: 951), .null)
+        XCTAssertTrue(upright.separate)
+        XCTAssertEqual(upright.game, CGRect(x: 0, y: 0, width: 669, height: 475.5))
+        XCTAssertEqual(upright.controls, CGRect(x: 0, y: 475.5, width: 669, height: 475.5))
+        let sideways = CGSize(width: 951, height: 669)
+        // The fold line runs down the middle here and must not split the screen.
+        for fold in [CGRect.null, CGRect(x: 465, y: 0, width: 21, height: 669)] {
+            let layout = RGPLayoutForBounds(CGRect(origin: .zero, size: sideways), fold)
+            XCTAssertFalse(layout.separate)
+            XCTAssertEqual(layout.game.size, sideways)
+        }
+        for layout in [RGPTouchLayout.playStation, .xbox] {
+            let pad = makePad(layout, sideways)
+            let cross = pad.frame(ofControl: "Cross")
+            XCTAssertGreaterThan(cross.width, 55, "iPad-size buttons")
+            XCTAssertGreaterThan(sideways.height - cross.maxY, 40, "lifted off the bottom edge, as on an iPad")
+            XCTAssertGreaterThan(pad.frame(ofControl: "L1").minY, 40, "shoulders by the hands, as on an iPad")
+        }
+        XCTAssertTrue(RGPLayoutForBounds(CGRect(x: 0, y: 0, width: 466, height: 678), .null).separate)
+        let outer = makePad(.playStation, CGSize(width: 678, height: 466))
+        XCTAssertLessThan(outer.frame(ofControl: "Cross").width, 41, "iPhone-size buttons")
+        XCTAssertLessThan(outer.frame(ofControl: "L1").minY, 20, "shoulders in the top corners, as on an iPhone")
+    }
+
     func testRacingPedalsAndSteering() {
         for (size, separate) in [(phone, false), (portrait, true), (fold, true), (tablet, true)] {
             let pad = makePad(.racing, size, separate: separate, title: "SLES_535.59")

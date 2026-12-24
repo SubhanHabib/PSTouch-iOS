@@ -52,6 +52,47 @@ static CGPoint mid(CGRect r) { return CGPointMake(CGRectGetMidX(r), CGRectGetMid
     [_pad publish];
 }
 
+// A touch just off a button still presses it, on every screen; the sticks keep their own circle.
+- (void)testTouchAreasAreLargerThanTheButtons {
+    const struct { CGSize size; BOOL separate; } screens[] = {
+        {{874, 402}, NO}, {{402, 437}, YES}, {{669, 475}, YES}, {{951, 669}, NO}, {{1194, 834}, NO},
+    };
+    NSDictionary<NSString *, NSNumber *> *outer = @{ @"Left": @(RGPButtonLeft), @"L1": @(RGPButtonL1), @"R1": @(RGPButtonR1),
+                                                     @"Circle": @(RGPButtonCircle) };
+    for (size_t i = 0; i < sizeof screens / sizeof *screens; i++) {
+        for (int layout = RGPTouchLayoutPlayStation; layout <= RGPTouchLayoutXbox; layout++) {
+            [self setUpPad:layout size:screens[i].size title:nil];
+            _pad.separatePanel = screens[i].separate;
+            [_pad layout];
+            for (NSString *name in outer) {
+                const CGRect r = [_pad frameOfControl:name];
+                const BOOL left = CGRectGetMidX(r) < screens[i].size.width / 2;
+                [_pad beginContact:@1 at:CGPointMake(left ? CGRectGetMinX(r) - 9 : CGRectGetMaxX(r) + 9, CGRectGetMidY(r))];
+                [_pad publish];
+                XCTAssertEqual(_buttons, outer[name].intValue, @"%@ on screen %zu", name, i);
+                [_pad endContact:@1];
+            }
+            // every button still answers at its own centre
+            for (NSString *name in @[@"Up", @"Right", @"Down", @"Left", @"L2", @"R2", @"L3", @"R3", @"Select", @"Start",
+                                     @"Triangle", @"Cross", @"Square"]) {
+                [self press:name contact:1];
+                XCTAssertEqual(__builtin_popcount(_buttons), 1, @"%@ on screen %zu", name, i);
+                [_pad endContact:@1];
+            }
+            for (NSString *name in @[@"LeftStick", @"RightStick"]) {
+                const CGRect r = [_pad frameOfControl:name];
+                for (int k = 0; k < 8; k++) {
+                    const CGFloat a = k * M_PI / 4, d = 0.7 * r.size.width / 2;
+                    [_pad beginContact:@1 at:CGPointMake(CGRectGetMidX(r) + d * cos(a), CGRectGetMidY(r) + d * sin(a))];
+                    [_pad publish];
+                    XCTAssertEqual(_buttons, 0, @"%@ on screen %zu", name, i);
+                    [_pad endContact:@1];
+                }
+            }
+        }
+    }
+}
+
 - (void)testXboxControlsPressWhereTheyAreDrawn {
     [self setUpPad:RGPTouchLayoutXbox size:CGSizeMake(874, 402) title:nil];
     [self press:@"Up" contact:1];
