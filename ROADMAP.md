@@ -32,8 +32,17 @@ The host app lists the options and handles each change. The package draws them i
 - Remap the buttons for physical controllers and the touch controller, from the XMB, the PS2 menu and the PS1 menu.
 - Edit the touch layout: move, resize and hide buttons, with portrait and iPhone Duo fold layouts kept separate.
 - Save mappings for each game, with a reset to default.
+- The layout editor opens from the pause menu. The game stays paused behind the controls: drag a button to move it, pinch to resize it, tap to hide or show it, then Done or Reset. Buttons stay inside the safe area and can't overlap.
 
-## 5. Before the repository goes public
+## 5. Tilt steering
+
+- A fifth steering choice in the racing layout, next to stick, slider, wheel and arrows: tilt the device to steer.
+- The angle the player holds when the race starts or resumes is the centre, with a button to set it again.
+- Settings for sensitivity, a small dead zone and reversed direction, saved for each game.
+- Drives the left stick. Games that only take the D-pad get left and right presses.
+- Works sideways both ways round, and stops when the game is paused or a controller is connected.
+
+## 6. Before the repository goes public
 
 - The unlicensed PS3 menu files are gone from the package but are still in its git history. Publish without that history, or remove them from it first.
 - Check that no Sony system assets, sounds or fonts are included.
