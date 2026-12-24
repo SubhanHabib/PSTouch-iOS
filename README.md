@@ -14,7 +14,7 @@ The package owns the D-pad arrows, button and stick placement, simultaneous touc
   <img src="Pictures/racing-fold-inside-upright.jpg" alt="Racing controls on an open foldable iPhone held upright" width="30%">
 </p>
 
-The racing controls on iPhone, iPad and an open foldable iPhone. See [`Pictures`](Pictures/README.md) for every layout and screen.
+The racing controls on iPhone, iPad and an open foldable iPhone. See [`Pictures`](Pictures/README.md) for every layout, the menus and every screen.
 
 | Product | What it gives you |
 | --- | --- |
