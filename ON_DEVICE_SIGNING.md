@@ -1,0 +1,51 @@
+# On-device code signing (PSTouchCodeSign)
+
+iOS only runs code that carries a valid signature. The PS1, PS2 and PS3 apps make
+native code on the device, so they sign it there with the player's own Apple signing
+certificate: the same one the app was installed with (by SideStore, AltStore or Xcode).
+
+## What the player does
+
+1. Gets their signing certificate as a `.p12` file, with its password.
+2. In the app: picks the file and types the password, once.
+
+The app keeps the private key and the certificates in its own keychain (this device
+only, readable after the first unlock). The password opens the file once and is never
+stored, logged or shown. Apple's WWDR intermediates and roots are built in, so a
+`.p12` that holds only the certificate itself works.
+
+## Calls (C, `#include "nfs_codesign.h"`)
+
+| Call | What it does |
+| --- | --- |
+| `nfs_codesign_import_p12(p12, len, password, err, err_len)` | Opens the file, checks the key matches the certificate and that Apple issued it, saves both. 0 = OK. |
+| `nfs_codesign_status(name, name_len, team, team_len)` | 1 if a certificate is saved, with its name and team ID. |
+| `nfs_codesign_check_install()` | 2 = the certificate is in this app's provisioning profile (code will load); 1 = same team, other certificate; -1 = other team; -2 = no profile; 0 = none saved. |
+| `nfs_codesign_sign_path(path, err, err_len)` | Signs the Mach-O file in place. 0 = OK. Fits `ps2_ondevice_set_signer(nfs_codesign_sign_path)`. |
+| `nfs_codesign_forget()` | Deletes the saved certificate. |
+
+Lower level: `nfs_signer_from_p12`, `nfs_signer_from_key` and `nfs_sign_macho` sign a
+buffer with a signer you hold yourself.
+
+## What the code must look like
+
+- Thin arm64 Mach-O (dylib or bundle).
+- Linked with `-Wl,-adhoc_codesign` (or signed ad hoc) so it has an `LC_CODE_SIGNATURE`
+  load command at the end of `__LINKEDIT`. The signature there is replaced.
+- Load it with `dlopen` after signing. Do not change the file after signing: iOS checks
+  every page.
+
+## What it writes
+
+The same as `codesign --sign`: a SuperBlob with a SHA-256 CodeDirectory (version
+0x20400, 4 KiB pages, team ID, exec segment), an empty requirement set, and a CMS
+signature with Apple's CDHash attributes. RSA and P-256 keys. Uses only
+Security.framework and CommonCrypto, no downloads.
+
+## Tested
+
+- Mac: `codesign --verify` passes ("valid on disk", "satisfies its Designated
+  Requirement"); `openssl cms -verify` passes.
+- iPad (iPadOS 27.4): imports, saves, signs in about 1 ms. A non-Apple certificate,
+  an ad-hoc signature, a broken signature and code changed after signing are all
+  refused. With a same-team certificate signed on the Mac, `dlopen` works.

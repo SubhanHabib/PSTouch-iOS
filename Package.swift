@@ -11,6 +11,8 @@ let package = Package(
         .library(name: "PSTouchSaves", targets: ["PSTouchSaves"]),
         // The launcher row ("Sync saves"). Kept apart so PSTouchSaves itself needs nothing else (PS3 builds it with CMake).
         .library(name: "PSTouchSavesUI", targets: ["PSTouchSavesUI"]),
+        // Signs code made on the device with the player's own certificate (PS1, PS2 and PS3 apps).
+        .library(name: "PSTouchCodeSign", targets: ["PSTouchCodeSign"]),
     ],
     targets: [
         .target(name: "PSTouchLauncher"),
@@ -18,6 +20,7 @@ let package = Package(
         .target(name: "PSTouchUI", dependencies: ["PSTouchCore", "PSTouchLauncher"]),
         .target(name: "PSTouchSaves", linkerSettings: [.linkedFramework("CloudKit")]),
         .target(name: "PSTouchSavesUI", dependencies: ["PSTouchSaves", "PSTouchUI"]),
+        .target(name: "PSTouchCodeSign", linkerSettings: [.linkedFramework("Security"), .linkedFramework("CoreFoundation")]),
         .testTarget(name: "PSTouchTests", dependencies: ["PSTouchCore", "PSTouchLauncher"]),
         .testTarget(name: "PSTouchContactTests", dependencies: ["PSTouchCore"]),
         .testTarget(name: "PSTouchSavesTests", dependencies: ["PSTouchSaves"]),

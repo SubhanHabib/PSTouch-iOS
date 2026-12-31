@@ -80,3 +80,10 @@ set_target_properties(PSTouchSaves PROPERTIES IMPORTED_LOCATION "${saves_archive
     INTERFACE_INCLUDE_DIRECTORIES "${saves_header_dir}"
     INTERFACE_LINK_LIBRARIES "-framework CloudKit")
 add_dependencies(PSTouchSaves PSTouchSavesArchive)
+
+# Signs code made on the device with the player's own certificate (shared by the PS1, PS2 and PS3 apps).
+add_library(PSTouchCodeSign STATIC
+    Sources/PSTouchCodeSign/nfs_codesign.c
+    Sources/PSTouchCodeSign/nfs_codesign_store.c)
+target_include_directories(PSTouchCodeSign PUBLIC Sources/PSTouchCodeSign/include)
+target_link_libraries(PSTouchCodeSign PUBLIC "-framework Security" "-framework CoreFoundation")
