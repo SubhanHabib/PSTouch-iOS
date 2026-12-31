@@ -13,6 +13,8 @@ let package = Package(
         .library(name: "PSTouchSavesUI", targets: ["PSTouchSavesUI"]),
         // Signs code made on the device with the player's own certificate (PS1, PS2 and PS3 apps).
         .library(name: "PSTouchCodeSign", targets: ["PSTouchCodeSign"]),
+        // The "Signing certificate" screen for the code signer above (iPhone and iPad).
+        .library(name: "PSTouchCodeSignUI", targets: ["PSTouchCodeSignUI"]),
     ],
     targets: [
         .target(name: "PSTouchLauncher"),
@@ -21,6 +23,9 @@ let package = Package(
         .target(name: "PSTouchSaves", linkerSettings: [.linkedFramework("CloudKit")]),
         .target(name: "PSTouchSavesUI", dependencies: ["PSTouchSaves", "PSTouchUI"]),
         .target(name: "PSTouchCodeSign", linkerSettings: [.linkedFramework("Security"), .linkedFramework("CoreFoundation")]),
+        .target(name: "PSTouchCodeSignUI", dependencies: ["PSTouchCodeSign"],
+                linkerSettings: [.linkedFramework("UIKit", .when(platforms: [.iOS])),
+                                 .linkedFramework("UniformTypeIdentifiers", .when(platforms: [.iOS]))]),
         .testTarget(name: "PSTouchTests", dependencies: ["PSTouchCore", "PSTouchLauncher"]),
         .testTarget(name: "PSTouchContactTests", dependencies: ["PSTouchCore"]),
         .testTarget(name: "PSTouchSavesTests", dependencies: ["PSTouchSaves"]),

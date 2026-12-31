@@ -87,3 +87,11 @@ add_library(PSTouchCodeSign STATIC
     Sources/PSTouchCodeSign/nfs_codesign_store.c)
 target_include_directories(PSTouchCodeSign PUBLIC Sources/PSTouchCodeSign/include)
 target_link_libraries(PSTouchCodeSign PUBLIC "-framework Security" "-framework CoreFoundation")
+
+# The "Signing certificate" screen: file picker, password and status (iPhone and iPad).
+if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
+    add_library(PSTouchCodeSignUI STATIC Sources/PSTouchCodeSignUI/PSTouchSigningCertificate.m)
+    target_include_directories(PSTouchCodeSignUI PUBLIC Sources/PSTouchCodeSignUI/include)
+    target_compile_options(PSTouchCodeSignUI PRIVATE -fobjc-arc)
+    target_link_libraries(PSTouchCodeSignUI PUBLIC PSTouchCodeSign "-framework UIKit" "-framework UniformTypeIdentifiers")
+endif()

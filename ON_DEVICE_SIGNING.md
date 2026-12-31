@@ -14,6 +14,26 @@ only, readable after the first unlock). The password opens the file once and is 
 stored, logged or shown. Apple's WWDR intermediates and roots are built in, so a
 `.p12` that holds only the certificate itself works.
 
+## The screen (PSTouchCodeSignUI, iPhone and iPad)
+
+`PSTouchSigningCertificate` is the shared "Signing certificate" screen: a file picker, a
+password field, a status card in plain words, help on where to get the file, and a
+Remove button. Add it as a settings row:
+
+```swift
+import PSTouchCodeSignUI
+LauncherItem("signing-certificate", "Signing certificate",
+             detail: PSTouchSigningCertificate.statusText,   // "Ready", "Not set up", ...
+             icon: "checkmark.seal", group: "System") {
+    PSTouchSigningCertificate.present(from: nil) { changed in /* redraw the row */ }
+}
+```
+
+Objective-C: `[PSTouchSigningCertificate presentFrom:nil completion:^(BOOL changed) {...}]`.
+Before making code, check `PSTouchSigningCertificate.canSign`; if it is false, open the screen
+instead of failing later. CMake target `PSTouchCodeSignUI` (iOS only), SwiftPM product
+`PSTouchCodeSignUI`.
+
 ## Calls (C, `#include "nfs_codesign.h"`)
 
 | Call | What it does |
@@ -46,6 +66,8 @@ Security.framework and CommonCrypto, no downloads.
 
 - Mac: `codesign --verify` passes ("valid on disk", "satisfies its Designated
   Requirement"); `openssl cms -verify` passes.
+- Screen (iPhone simulator): wrong password shows "Wrong password for the certificate
+  file."; a good file saves and shows the certificate's name; Remove asks first, then clears it.
 - iPad (iPadOS 27.4): imports, saves, signs in about 1 ms. A non-Apple certificate,
   an ad-hoc signature, a broken signature and code changed after signing are all
   refused. With a same-team certificate signed on the Mac, `dlopen` works.

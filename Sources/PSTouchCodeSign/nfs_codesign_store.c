@@ -205,7 +205,7 @@ int nfs_codesign_import_p12(const void* p12, size_t p12_len, const char* passwor
     }
     if (nfs_signer_chain_count(s) < 2) {
         nfs_signer_free(s);
-        return say(err, en, "This is not an Apple signing certificate (no Apple issuer found).");
+        return say(err, en, "This is not an Apple signing certificate. Export the one from SideStore, AltStore or Xcode.");
     }
     pthread_mutex_lock(&g_lock);
     const int rc = save(s, err, en);
