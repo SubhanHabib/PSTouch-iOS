@@ -55,6 +55,27 @@ buffer with a signer you hold yourself.
 - Load it with `dlopen` after signing. Do not change the file after signing: iOS checks
   every page.
 
+## Making the code (PSTouchCompile, C++)
+
+`Sources/PSTouchCompile` holds the compiler and linker that make this code inside the
+app, shared by the PS2 and PS3 apps. They need clang, lld and LLVM built for iOS, so
+they are not a Swift package target: a CMake host adds the two `.cpp` files to its own
+target, with `include/` and the LLVM headers on the include path, `-fno-rtti` (LLVM
+is built without RTTI) and `ONDEVICE_HAVE_LLD=1`.
+
+- `ondevice::compile_to_object(source, object, args, log)`: clang as a library, one
+  file per call, safe on several threads at once.
+- `ondevice::link_library(job, log)`: lld as a library, one link at a time. Makes a
+  dylib, or a bundle when `job.bundle_loader` names the app's executable (code that
+  calls into the app). `job.system_symbols` adds C library names the code calls
+  itself; the device has no SDK, so libSystem is a stub of names written next to the
+  output. Output is linked with `-adhoc_codesign`, ready for the signer below.
+
+Tested on the Mac (iOS LLVM libraries run as Mac Catalyst): a dylib gets
+`@rpath/<name>`, a bundle resolves symbols from its loader, a missing C library name is
+refused until it is added. PS2 on the iPad: every library HP2 plays with was compiled
+and linked by this code.
+
 ## What it writes
 
 The same as `codesign --sign`: a SuperBlob with a SHA-256 CodeDirectory (version
